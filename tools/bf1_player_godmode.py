@@ -12,6 +12,8 @@ BF1 离线版 · 仅人类玩家无限血量（纯内存、绝不影响任何 Bo
 import argparse
 import ctypes
 from ctypes import wintypes
+import http.client
+import json
 import msvcrt
 import os
 import re
@@ -35,8 +37,13 @@ INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 # Verified BF1 5161504 runtime RVAs (shared by both -server and Host)
 OFF_BF1_SERVER_PLAYER_VT = 0x02B49810
 OFF_BF1_SOLDIER_VT       = 0x02C6C608
+OFF_BF1_HEALTH_COMP_VT   = 0x02CC65B0
 OFF_BF1_GAME_CONTEXT_PTR = 0x039C62E0
+OFF_PMGR_ALL_PLAYERS     = 0x270
+OFF_PMGR_HUMAN_PLAYERS   = 0x2C0
+OFF_SP_NAME              = 0x40
 OFF_CP_SOLDIER           = 0x1D18
+OFF_SOLDIER_HEALTH_COMP  = 0x210
 
 # Verified Misaka dinput8.dll RVAs by PE TimeDateStamp
 PROFILES: Dict[int, Dict[str, int]] = {
@@ -189,7 +196,61 @@ def read_player_name_from_config(cfg_path: str) -> str:
                     return m.group(1).strip()
     except Exception:
         pass
-    return "NieRMHY"
+    return ""
+
+
+def fetch_live_human_names(host: str = "127.0.0.1", port: int = 10721) -> List[str]:
+    """Read live non-bot human player names directly from BF1BOT dedicated panel /api/state."""
+    conn = None
+    try:
+        conn = http.client.HTTPConnection(host, port, timeout=1.2)
+        conn.request("GET", "/api/state")
+        resp = conn.getresponse()
+        if resp.status != 200:
+            return []
+        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        match = data.get("match") or {}
+        names: List[str] = []
+        for p in match.get("players") or []:
+            if not p.get("bot"):
+                dn = str(p.get("displayName") or "").strip()
+                if dn and dn not in names:
+                    names.append(dn)
+        for a in match.get("adminList") or []:
+            dn = str(a.get("displayName") or "").strip()
+            if dn and dn not in names:
+                names.append(dn)
+        return names
+    except Exception:
+        return []
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def build_candidate_names(explicit_name: str, cfg_path: str) -> List[str]:
+    if explicit_name:
+        return [explicit_name.strip()]
+    ordered: List[str] = []
+    seen = set()
+
+    def add(n: str) -> None:
+        s = (n or "").strip()
+        if s and s.lower() not in seen and not s.lower().startswith("bf1bot_"):
+            seen.add(s.lower())
+            ordered.append(s)
+
+    for n in fetch_live_human_names():
+        add(n)
+    add(read_player_name_from_config(cfg_path))
+    add(os.environ.get("COMPUTERNAME", ""))
+    add(os.environ.get("USERNAME", ""))
+    if not ordered:
+        ordered.append("NieRMHY")
+    return ordered
 
 
 def find_target_process() -> Optional[Tuple[int, str, int, int, int]]:
@@ -242,9 +303,11 @@ def find_target_process() -> Optional[Tuple[int, str, int, int, int]]:
     return None
 
 
-def find_human_soldier(h, bf1_base: int, d8_base: int, prof: Dict[str, int], target_name: str) -> Tuple[int, int]:
-    """Return (ServerPlayer*, ServerSoldierEntity*) ONLY for the named human player."""
-    name_bytes = target_name.encode("utf-8") + b"\x00"
+def find_human_soldier(
+    h, bf1_base: int, d8_base: int, prof: Dict[str, int], target_names: List[str], strict_name: bool = False
+) -> Tuple[int, int, str]:
+    """Return (ServerPlayer*, ServerSoldierEntity*, matched_name) ONLY for a human player."""
+    targets_lower = {n.lower() for n in target_names if n}
     sp_vt_target = bf1_base + OFF_BF1_SERVER_PLAYER_VT
     sol_vt_target = bf1_base + OFF_BF1_SOLDIER_VT
 
@@ -258,60 +321,81 @@ def find_human_soldier(h, bf1_base: int, d8_base: int, prof: Dict[str, int], tar
             if p:
                 bot_ptrs.add(p)
 
-    def check_player(sp: int) -> Optional[Tuple[int, int]]:
+    def read_sp_name(sp: int) -> str:
+        raw = read_mem(h, sp + OFF_SP_NAME, 64)
+        if not raw:
+            return ""
+        end = raw.find(b"\x00")
+        if end > 0:
+            return raw[:end].decode("utf-8", errors="replace").strip()
+        return ""
+
+    def check_player(sp: int, from_human_table: bool = False) -> Optional[Tuple[int, int, str]]:
         if not sp or sp in bot_ptrs:
             return None
         if read_u64(h, sp) != sp_vt_target:
             return None
-        blob = read_mem(h, sp + 0x20, 0xA0)
-        if not blob or name_bytes not in blob:
+        name = read_sp_name(sp)
+        if not name or name.lower().startswith("bf1bot_"):
             return None
+        if strict_name:
+            if name.lower() not in targets_lower:
+                return None
+        else:
+            if not from_human_table and targets_lower and name.lower() not in targets_lower:
+                return None
         sol = read_u64(h, sp + OFF_CP_SOLDIER)
         if not sol or read_u64(h, sol) != sol_vt_target:
-            return (sp, 0)
-        return (sp, sol)
+            return (sp, 0, name)
+        return (sp, sol, name)
 
-    # 1. Fast path: scan Misaka's CANDIDATE_ARRAY (includes all alive soldiers)
+    # 1. Primary path: ServerPlayerManager.m_HumanPlayers (+0x2C0) & m_AllPlayers (+0x270, up to 256 slots)
+    gctx = read_u64(h, bf1_base + OFF_BF1_GAME_CONTEXT_PTR)
+    pmgr = read_u64(h, gctx + 0x68) if gctx else 0
+    if pmgr:
+        human_arr = read_u64(h, pmgr + OFF_PMGR_HUMAN_PLAYERS)
+        if 0x1000000 < human_arr < 0x7FFFFFFFFFFF:
+            peek = read_mem(h, human_arr, 32 * 8)
+            if peek:
+                for i in range(32):
+                    sp = struct.unpack_from("<Q", peek, i * 8)[0]
+                    if not sp:
+                        continue
+                    res = check_player(sp, from_human_table=True)
+                    if res:
+                        return res
+
+        all_arr = read_u64(h, pmgr + OFF_PMGR_ALL_PLAYERS)
+        if 0x1000000 < all_arr < 0x7FFFFFFFFFFF:
+            peek = read_mem(h, all_arr, 256 * 8)
+            if peek:
+                for i in range(256):
+                    sp = struct.unpack_from("<Q", peek, i * 8)[0]
+                    if not sp:
+                        continue
+                    res = check_player(sp, from_human_table=False)
+                    if res:
+                        return res
+
+    # 2. Fallback: scan Misaka's CANDIDATE_ARRAY
     cand_cnt = min(read_u32(h, d8_base + prof["rva_candidate_count"]), 300)
     if cand_cnt > 0:
         raw_c = read_mem(h, d8_base + prof["rva_candidate_array"], cand_cnt * 0x48)
         if raw_c:
             for i in range(cand_cnt):
                 pp = struct.unpack_from("<Q", raw_c, i * 0x48)[0]
-                res = check_player(pp)
+                res = check_player(pp, from_human_table=False)
                 if res:
                     return res
 
-    # 2. Fallback: scan ServerPlayerManager pointer tables
-    gctx = read_u64(h, bf1_base + OFF_BF1_GAME_CONTEXT_PTR)
-    pmgr = read_u64(h, gctx + 0x68) if gctx else 0
-    if pmgr:
-        pm_raw = read_mem(h, pmgr, 0x600)
-        if pm_raw:
-            seen_arr = set()
-            for off in range(0, len(pm_raw), 8):
-                arr = struct.unpack_from("<Q", pm_raw, off)[0]
-                if arr < 0x1000000 or arr > 0x7FFFFFFFFFFF or arr in seen_arr:
-                    continue
-                seen_arr.add(arr)
-                # Peek first 2 entries to see if this looks like a ServerPlayer* array
-                peek = read_mem(h, arr, 64 * 8)
-                if not peek:
-                    continue
-                first_p = struct.unpack_from("<Q", peek, 0)[0]
-                if not first_p or read_u64(h, first_p) != sp_vt_target:
-                    continue
-                for i in range(64):
-                    sp = struct.unpack_from("<Q", peek, i * 8)[0]
-                    res = check_player(sp)
-                    if res:
-                        return res
-    return (0, 0)
+    return (0, 0, "")
 
 
 def locate_health_component(h, bf1_base: int, soldier: int) -> Tuple[int, float, float]:
-    """Scan ServerSoldierEntity for valid HealthComponent* (prefers +0x1D0)."""
-    candidate_offsets = [0x1D0, 0x1C8, 0x1D8, 0x1C0, 0x1E0] + [o for o in range(0x160, 0x340, 8) if o not in (0x1D0, 0x1C8, 0x1D8, 0x1C0, 0x1E0)]
+    """Scan ServerSoldierEntity for valid HealthComponent* (exact verified offset +0x210 first)."""
+    hc_vt_exact = bf1_base + OFF_BF1_HEALTH_COMP_VT
+    preferred = [OFF_SOLDIER_HEALTH_COMP, 0x1D0, 0x208, 0x218, 0x1C8, 0x1D8]
+    candidate_offsets = preferred + [o for o in range(0x160, 0x340, 8) if o not in preferred]
     valid_max_hps = {100.0, 200.0, 300.0, 400.0, 500.0, 1000.0, GOD_HP}
     for off in candidate_offsets:
         hc = read_u64(h, soldier + off)
@@ -324,6 +408,8 @@ def locate_health_component(h, bf1_base: int, soldier: int) -> Tuple[int, float,
         if not raw:
             continue
         hp, max_hp = struct.unpack("<ff", raw)
+        if vt == hc_vt_exact and 0.0 <= hp <= max_hp + 0.5 and max_hp >= 50.0:
+            return (hc, hp, max_hp)
         if 0.0 < hp <= max_hp + 0.1 and any(abs(max_hp - v) < 0.5 for v in valid_max_hps):
             return (hc, hp, max_hp)
     return (0, 0.0, 0.0)
@@ -337,11 +423,11 @@ def main() -> int:
     ap.add_argument("--hp", type=float, default=GOD_HP, help="锁定血量值（默认 9999）")
     args = ap.parse_args()
 
-    player_name = args.name or read_player_name_from_config(args.config)
+    candidate_names = build_candidate_names(args.name, args.config)
     god_val = float(args.hp)
     print("============================================================")
-    print(f"  BF1 离线版 · 仅人类玩家无限血量 (目标玩家: {player_name})")
-    print("  特性: 纯内存 | 兼容独立服(-server)与房主 | 绝不影响人机")
+    print(f"  BF1 离线版 · 仅人类玩家无限血量 (匹配名称: {', '.join(candidate_names)})")
+    print("  特性: 纯内存 | 自动识别 10721 在线真人名与电脑名 | 绝不影响人机")
     if args.probe:
         print("  模式: [只读探测 --probe]")
     else:
@@ -353,6 +439,7 @@ def main() -> int:
     h = None
     last_hc = 0
     last_status = ""
+    last_name_refresh = time.time()
 
     try:
         while True:
@@ -405,9 +492,16 @@ def main() -> int:
                 print(f"[锁定进程] PID={pid} ({role}), bf1_base={hex(exe_base)}, dinput8={hex(d8_base)} (ts={hex(ts)})", flush=True)
 
             prof = PROFILES[ts]
-            sp, sol = find_human_soldier(h, exe_base, d8_base, prof, player_name)
-            if not sp or not sol:
-                st = f"[待命] 进程 PID={pid} 运行中，等待玩家「{player_name}」部署进战场..."
+            sp, sol, matched_name = find_human_soldier(
+                h, exe_base, d8_base, prof, candidate_names, strict_name=bool(args.name)
+            )
+            if not sp:
+                if not args.name and (time.time() - last_name_refresh) >= 3.0:
+                    fresh = build_candidate_names("", args.config)
+                    if fresh != candidate_names:
+                        candidate_names = fresh
+                    last_name_refresh = time.time()
+                st = f"[待命] 进程 PID={pid} 运行中，等待人类玩家连接进服务器..."
                 if st != last_status:
                     print(st, flush=True)
                     last_status = st
@@ -416,9 +510,19 @@ def main() -> int:
                 time.sleep(0.5)
                 continue
 
+            if not sol:
+                st = f"[已识别玩家] 找到人类玩家「{matched_name}」(SP={hex(sp)})，等待点击部署进战场..."
+                if st != last_status:
+                    print(st, flush=True)
+                    last_status = st
+                if args.probe:
+                    return 0
+                time.sleep(0.3)
+                continue
+
             hc, hp, max_hp = locate_health_component(h, exe_base, sol)
             if not hc:
-                st = f"[待命] 已找到玩家 Soldier={hex(sol)}，等待 HealthComponent 就绪..."
+                st = f"[待命] 已找到玩家「{matched_name}」Soldier={hex(sol)}，等待 HealthComponent 就绪..."
                 if st != last_status:
                     print(st, flush=True)
                     last_status = st
@@ -429,13 +533,13 @@ def main() -> int:
 
             last_hc = hc
             if args.probe:
-                print(f"[PROBE OK] 人类玩家={player_name} SP={hex(sp)} Soldier={hex(sol)} HealthComp={hex(hc)} HP={hp:.1f}/{max_hp:.1f}")
+                print(f"[PROBE OK] 人类玩家={matched_name} SP={hex(sp)} Soldier={hex(sol)} HealthComp={hex(hc)} HP={hp:.1f}/{max_hp:.1f}")
                 return 0
 
             if enabled:
                 if hp < god_val - 1.0 or max_hp < god_val - 1.0:
                     write_mem(h, hc + 0x20, struct.pack("<ff", god_val, god_val))
-                st = f"[生效中] 玩家「{player_name}」已锁定无敌 ({god_val:.0f}/{god_val:.0f} HP) | Soldier={hex(sol)} HealthComp={hex(hc)}"
+                st = f"[生效中] 玩家「{matched_name}」已锁定无敌 ({god_val:.0f}/{god_val:.0f} HP) | Soldier={hex(sol)} HealthComp={hex(hc)}"
                 if st != last_status:
                     print(st, flush=True)
                     last_status = st
