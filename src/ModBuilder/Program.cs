@@ -107,7 +107,6 @@ namespace Bf1ModBuilder
         public float BlastImpulse;
         public float MaxOcclusionRadius;
         public float CameraShockwaveRadius;
-        public bool DisableShockwave;
         public Guid FxFileGuid;
         public Guid FxClassGuid;
         // AA proximity fuse (VehicleDetonation)
@@ -146,12 +145,16 @@ namespace Bf1ModBuilder
         private static readonly Guid FxAaFlakClass   = new Guid("0373fd58-ea18-4eeb-b316-bb52e1b6dff4");
         private static readonly Guid EmAtFireballFile  = new Guid("e6f394a3-d4c9-44ba-9518-932aab46a5d1"); // fx/weapons/grenades/emitters/em_atgrenade_smokeexp (Anim_FireBall_8x4, 0.2s pure fireball!)
         private static readonly Guid EmAtFireballClass = new Guid("3c2e1a72-c809-4672-849a-baf0c02adffa");
+        private static readonly Guid EmAtSparks1File   = new Guid("5cf37134-ebd1-427a-8862-437a64bbf85b"); // fx/weapons/grenades/emitters/em_atgrenade_sparks (max=5, sz=5, pLife=3s huge flying AT sparks!)
+        private static readonly Guid EmAtSparks1Class  = new Guid("223e893e-ee07-4e92-8020-dcf21289dde5");
+        private static readonly Guid EmAtSparks2File   = new Guid("9ad232c6-c850-4b9b-aed0-999bca0917f5"); // fx/weapons/grenades/emitters/em_atgrenade_sparks_02 (max=7, sz=3, pLife=4s huge flying AT sparks wave 2!)
+        private static readonly Guid EmAtSparks2Class  = new Guid("7fe937ad-8b32-4310-95e2-7006c5596af2");
         private static readonly Guid EmMetalSparksFile  = new Guid("2576af68-b545-4c71-a8d6-7bf9a55e8269"); // fx/destruction/propdest/emitters_generic/metal/em_propdest_metal_sparks_medium (Sparks_16x4_01, 50 crisp metal sparks)
         private static readonly Guid EmMetalSparksClass = new Guid("937201cb-f1f4-4c53-bb27-aa5167d0cb26");
         private static readonly Guid EmFlashBurstFile   = new Guid("e2eb0c84-8a09-40a8-8cea-01e1ffdb8706"); // fx/weapons/grenades/emitters/em_grenade_frag_smokeexp (MuzzleFlash_3p_16x4, 0.1s pure flash burst, zero smoke!)
         private static readonly Guid EmFlashBurstClass  = new Guid("468f7afa-2c24-4b7a-b8f2-0563478936f1");
-        private static readonly Guid SndExpMiniFile     = new Guid("fbb011cb-dc1e-45f0-b76b-0ec6207e2112"); // sound/core/explosions/explosion_mini (crisp restrained AP pop!)
-        private static readonly Guid SndExpMiniClass    = new Guid("e0cbfa59-f058-4b1c-847b-ccfc7b5f861b");
+        private static readonly Guid SndExpAtFile       = new Guid("1405127f-5fd6-4e62-96ed-ae8573bb496c"); // sound/core/explosions/explosion_atgrenade (punchy AT Grenade boom!)
+        private static readonly Guid SndExpAtClass      = new Guid("53eace7f-2699-48a7-ab6b-c0e1601c972f");
 
         private static PointerRef MakeExternalRef(AssetManager am, string assetName)
         {
@@ -654,7 +657,7 @@ namespace Bf1ModBuilder
 
         private static List<CustomModEntry> BuildExplosiveArsenal(AssetManager am, string frostyDir, uint gameHead, string outPath)
         {
-            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.3 按V键克隆双态 + 马提尼步兵234mm无烟攻城 + 狙击手克制穿甲微爆0拆墙0弹坑) ===");
+            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.4 修复狙击手穿甲AOE引爆 + 升级反坦巨型飞溅火花无火球无烟尘特效) ===");
 
             // Build bullet-guid -> asset lookup inside weaponsbundlecommon so each weapon clones its exact vanilla ballistics
             var bulletByGuid = new Dictionary<Guid, EbxAssetEntry>();
@@ -829,13 +832,12 @@ namespace Bf1ModBuilder
                             KeepBoltReload = true, MagCapacity = 1, NumMagazines = 200,
                             LaserHitscan = true, HitscanSpeed = 3500.0f,
                             HasExplosion = true,
-                            BulletMaterialPacked = 1031634944u,    // Row 48 (NeverPenetrate=True on soldiers/elites, 0 walls, 0 craters) + r2=96 K-Bullet metal impact FX!
+                            BulletMaterialPacked = 1132298240u,    // Row 53 (ArmoredTrain AA explosive bullet: NP=True on all 54 soldier/world surfaces, 0 concrete, 0 craters) + r2=96 K-Bullet metal impact!
                             ExplosionMaterialPacked = 3263004672u, // Row 151 K-Bullet AP: 1.78x Soldier, 1.2x/2.5x Tank, 1.8~3x LightVeh, 2~4x Plane, ZERO walls, ZERO craters!
                             DirectDamageOverride = 40.0f, ImpactImpulseOverride = 500.0f,
-                            BlastDamage = 200.0f, InnerBlastRadius = 2.5f, BlastRadius = 5.5f, BlastImpulse = 350.0f,
-                            MaxOcclusionRadius = 0.8f, CameraShockwaveRadius = 0.0f,
-                            DisableShockwave = true,
-                            FxFileGuid = FxMetalSparkFile, FxClassGuid = FxMetalSparkClass // Restrained 0.1s metal-piercing flash + flying sparks + hot metal flecks, zero smoke!
+                            BlastDamage = 200.0f, InnerBlastRadius = 2.5f, BlastRadius = 5.5f, BlastImpulse = 500.0f,
+                            MaxOcclusionRadius = 1.2f, CameraShockwaveRadius = 0.5f,
+                            FxFileGuid = FxMetalSparkFile, FxClassGuid = FxMetalSparkClass // Smokeless AT Grenade huge flying sparks + 0.1s flash + AT boom, ZERO fireball, ZERO smoke!
                         }
                     }
                 }
@@ -1140,13 +1142,15 @@ namespace Bf1ModBuilder
                 Console.WriteLine("  [+] " + fxCleanName + ": 无烟尘纯净反坦克手雷爆炸特效（保留火球/闪光/火花/碎屑/音效，剔除全部滞留烟尘）");
             }
 
-            // Customize fx/destruction/gameplay/fx_runner_flare_destruction into a Restrained Metal-Piercing AP Spark Flash
-            // (0.1s MuzzleFlash_3p_16x4 starburst + 0.12s warm orange PointLight + 50 crisp metal sparks + arcing spark cone + tiny glowing hot metal flecks + crisp Explosion_Mini pop; ZERO smoke!)
+            // Customize fx/destruction/gameplay/fx_runner_flare_destruction into a Smokeless AT-Grenade Huge Flying Sparks Flash
+            // (AT Grenade's exact huge arcing sparks em_atgrenade_sparks + em_atgrenade_sparks_02 + 50 metal sparks + 0.1s bright starburst flash + bright orange PointLight + AT Grenade boom; ZERO fireball, ZERO smoke!)
             {
                 string fxSparkName = "fx/destruction/gameplay/fx_runner_flare_destruction";
                 EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxSparkName));
                 int swappedSmoke = 0;
                 int swappedFlash = 0;
+                int swappedSparks2 = 0;
+                int swappedMetal = 0;
                 int swappedSound = 0;
                 int tunedLight = 0;
 
@@ -1164,8 +1168,8 @@ namespace Bf1ModBuilder
                         {
                             SetProp(obj, "Emitter", new PointerRef(new EbxImportReference
                             {
-                                FileGuid = EmMetalSparksFile,
-                                ClassGuid = EmMetalSparksClass
+                                FileGuid = EmAtSparks1File,
+                                ClassGuid = EmAtSparks1Class
                             }));
                             swappedSmoke++;
                         }
@@ -1178,32 +1182,51 @@ namespace Bf1ModBuilder
                             }));
                             swappedFlash++;
                         }
+                        else if (emName.Contains("destruction_ws_sparks"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference
+                            {
+                                FileGuid = EmAtSparks2File,
+                                ClassGuid = EmAtSparks2Class
+                            }));
+                            swappedSparks2++;
+                        }
+                        else if (emName.Contains("destruction_metaldebris"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference
+                            {
+                                FileGuid = EmMetalSparksFile,
+                                ClassGuid = EmMetalSparksClass
+                            }));
+                            swappedMetal++;
+                        }
                     }
                     else if (tn == "SoundEffectEntityData")
                     {
                         SetProp(obj, "Sound", new PointerRef(new EbxImportReference
                         {
-                            FileGuid = SndExpMiniFile,
-                            ClassGuid = SndExpMiniClass
+                            FileGuid = SndExpAtFile,
+                            ClassGuid = SndExpAtClass
                         }));
                         swappedSound++;
                     }
                     else if (tn == "LightEffectEntityData")
                     {
-                        SetProp(obj, "Lifetime", 0.12f);
+                        SetProp(obj, "Lifetime", 0.15f);
                         tunedLight++;
                     }
                     else if (tn == "PointLightEntityData")
                     {
-                        SetProp(obj, "Radius", 7.0f);
+                        SetProp(obj, "Intensity", 8000.0f);
+                        SetProp(obj, "Radius", 12.0f);
                         tunedLight++;
                     }
                 }
-                if (swappedSmoke != 1 || swappedFlash != 1 || swappedSound != 1 || tunedLight < 2)
-                    throw new InvalidOperationException("FX_Runner_Flare_Destruction 金属穿甲火花改造异常: smoke=" + swappedSmoke + ", flash=" + swappedFlash + ", sound=" + swappedSound + ", light=" + tunedLight);
+                if (swappedSmoke != 1 || swappedFlash != 1 || swappedSparks2 != 1 || swappedMetal != 1 || swappedSound != 1 || tunedLight < 2)
+                    throw new InvalidOperationException("FX_Runner_Flare_Destruction 反坦巨型火花改造异常: smoke=" + swappedSmoke + ", flash=" + swappedFlash + ", sparks2=" + swappedSparks2 + ", metal=" + swappedMetal + ", sound=" + swappedSound + ", light=" + tunedLight);
 
                 modified.Add(new ModEntry { AssetName = fxSparkName, Asset = fxAsset });
-                Console.WriteLine("  [+] " + fxSparkName + ": 克制型穿甲金属火花特效（0.1s瞬闪+点光+50颗金属火花+飞溅火花锥+微炽热金属屑+清脆微爆音效，零烟尘）");
+                Console.WriteLine("  [+] " + fxSparkName + ": 反坦克手雷巨型飞溅火花特效（AT巨型火花1+2 + 50颗金属火花 + 0.1s强闪光 + 8000强点光 + 反坦音效，无火球零烟尘）");
             }
 
             // Build FsLocalizationPlugin delta patches for both Traditional Chinese (fs_zh_loc) and English (fs_us_loc)
@@ -1218,11 +1241,11 @@ namespace Bf1ModBuilder
             WriteFbmod(
                 outPath,
                 gameHead,
-                "4-Class V-Key Clone Arsenal (Bot-Safe + Martini 234mm Inf & Restrained AP-Spark Sniper)",
+                "4-Class V-Key Clone Arsenal (Bot-Safe + Martini 234mm Inf & AT-Sparks AP Sniper)",
                 "NieRMHY",
                 "Gameplay",
-                "2.3",
-                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). Martini-Henry Infantry runs 234mm Siege stats (320 direct + 220 blast, 5m/11m XL crater) with smokeless AT Grenade Fireball FX; Martini-Henry Sniper runs restrained zero-destruction/zero-crater K-Bullet AP micro-blast (200 blast, 2.5m/5.5m, damages infantry & all vehicles) with custom metal-piercing flash + flying sparks FX.",
+                "2.4",
+                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). Martini-Henry Infantry runs 234mm Siege stats (320 direct + 220 blast, 5m/11m XL crater) with smokeless AT Grenade Fireball FX; Martini-Henry Sniper runs zero-destruction/zero-crater K-Bullet AP AOE (200 blast, 2.5m/5.5m, proven 54-surface trigger bullet) with huge flying AT Grenade sparks + flash + AT boom (zero fireball, zero smoke).",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified,
                 customEntries);
@@ -1629,19 +1652,9 @@ namespace Bf1ModBuilder
             SetProp(exp, "InnerBlastRadius", spec.InnerBlastRadius);
             SetProp(exp, "BlastRadius", spec.BlastRadius);
             SetProp(exp, "BlastImpulse", spec.BlastImpulse);
-            if (spec.DisableShockwave)
-            {
-                SetProp(exp, "ShockwaveDamage", 0.0f);
-                SetProp(exp, "ShockwaveRadius", 0.0f);
-                SetProp(exp, "ShockwaveImpulse", 0.0f);
-                SetProp(exp, "ShockwaveTime", 0.0f);
-            }
-            else
-            {
-                SetProp(exp, "ShockwaveDamage", 1.0f);
-                SetProp(exp, "ShockwaveRadius", spec.BlastRadius * 1.5f);
-                SetProp(exp, "ShockwaveTime", 0.25f);
-            }
+            SetProp(exp, "ShockwaveDamage", 1.0f);
+            SetProp(exp, "ShockwaveRadius", spec.BlastRadius * 1.5f);
+            SetProp(exp, "ShockwaveTime", 0.25f);
             SetProp(exp, "CameraShockwaveRadius", spec.CameraShockwaveRadius);
             SetProp(exp, "MaxOcclusionRaycastRadius", spec.MaxOcclusionRadius > 0.0f ? spec.MaxOcclusionRadius : 0.5f);
             SetProp(exp, "AllowDamageToOwner", false);
