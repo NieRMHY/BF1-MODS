@@ -657,7 +657,7 @@ namespace Bf1ModBuilder
 
         private static List<CustomModEntry> BuildExplosiveArsenal(AssetManager am, string frostyDir, uint gameHead, string outPath)
         {
-            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.4 修复狙击手穿甲AOE引爆 + 升级反坦巨型飞溅火花无火球无烟尘特效) ===");
+            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.5 马提尼狙击手补全反坦0.2s纯净火球+双层巨型火花，零烟尘) ===");
 
             // Build bullet-guid -> asset lookup inside weaponsbundlecommon so each weapon clones its exact vanilla ballistics
             var bulletByGuid = new Dictionary<Guid, EbxAssetEntry>();
@@ -837,7 +837,7 @@ namespace Bf1ModBuilder
                             DirectDamageOverride = 40.0f, ImpactImpulseOverride = 500.0f,
                             BlastDamage = 200.0f, InnerBlastRadius = 2.5f, BlastRadius = 5.5f, BlastImpulse = 500.0f,
                             MaxOcclusionRadius = 1.2f, CameraShockwaveRadius = 0.5f,
-                            FxFileGuid = FxMetalSparkFile, FxClassGuid = FxMetalSparkClass // Smokeless AT Grenade huge flying sparks + 0.1s flash + AT boom, ZERO fireball, ZERO smoke!
+                            FxFileGuid = FxMetalSparkFile, FxClassGuid = FxMetalSparkClass // Smokeless AT Grenade 0.2s pure fireball + double huge flying sparks + metal sparks + AT boom, ZERO smoke!
                         }
                     }
                 }
@@ -1142,13 +1142,13 @@ namespace Bf1ModBuilder
                 Console.WriteLine("  [+] " + fxCleanName + ": 无烟尘纯净反坦克手雷爆炸特效（保留火球/闪光/火花/碎屑/音效，剔除全部滞留烟尘）");
             }
 
-            // Customize fx/destruction/gameplay/fx_runner_flare_destruction into a Smokeless AT-Grenade Huge Flying Sparks Flash
-            // (AT Grenade's exact huge arcing sparks em_atgrenade_sparks + em_atgrenade_sparks_02 + 50 metal sparks + 0.1s bright starburst flash + bright orange PointLight + AT Grenade boom; ZERO fireball, ZERO smoke!)
+            // Customize fx/destruction/gameplay/fx_runner_flare_destruction into a Smokeless AT-Grenade Fireball + Double Huge Flying Sparks
+            // (AT Grenade's exact 0.2s Anim_FireBall_8x4 pure fireball + em_atgrenade_sparks + em_atgrenade_sparks_02 + 50 metal sparks + bright orange PointLight + AT Grenade boom; ZERO smoke!)
             {
                 string fxSparkName = "fx/destruction/gameplay/fx_runner_flare_destruction";
                 EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxSparkName));
                 int swappedSmoke = 0;
-                int swappedFlash = 0;
+                int swappedFireball = 0;
                 int swappedSparks2 = 0;
                 int swappedMetal = 0;
                 int swappedSound = 0;
@@ -1177,10 +1177,10 @@ namespace Bf1ModBuilder
                         {
                             SetProp(obj, "Emitter", new PointerRef(new EbxImportReference
                             {
-                                FileGuid = EmFlashBurstFile,
-                                ClassGuid = EmFlashBurstClass
+                                FileGuid = EmAtFireballFile,
+                                ClassGuid = EmAtFireballClass
                             }));
-                            swappedFlash++;
+                            swappedFireball++;
                         }
                         else if (emName.Contains("destruction_ws_sparks"))
                         {
@@ -1222,11 +1222,11 @@ namespace Bf1ModBuilder
                         tunedLight++;
                     }
                 }
-                if (swappedSmoke != 1 || swappedFlash != 1 || swappedSparks2 != 1 || swappedMetal != 1 || swappedSound != 1 || tunedLight < 2)
-                    throw new InvalidOperationException("FX_Runner_Flare_Destruction 反坦巨型火花改造异常: smoke=" + swappedSmoke + ", flash=" + swappedFlash + ", sparks2=" + swappedSparks2 + ", metal=" + swappedMetal + ", sound=" + swappedSound + ", light=" + tunedLight);
+                if (swappedSmoke != 1 || swappedFireball != 1 || swappedSparks2 != 1 || swappedMetal != 1 || swappedSound != 1 || tunedLight < 2)
+                    throw new InvalidOperationException("FX_Runner_Flare_Destruction 反坦火球+巨型火花改造异常: smoke=" + swappedSmoke + ", fireball=" + swappedFireball + ", sparks2=" + swappedSparks2 + ", metal=" + swappedMetal + ", sound=" + swappedSound + ", light=" + tunedLight);
 
                 modified.Add(new ModEntry { AssetName = fxSparkName, Asset = fxAsset });
-                Console.WriteLine("  [+] " + fxSparkName + ": 反坦克手雷巨型飞溅火花特效（AT巨型火花1+2 + 50颗金属火花 + 0.1s强闪光 + 8000强点光 + 反坦音效，无火球零烟尘）");
+                Console.WriteLine("  [+] " + fxSparkName + ": 反坦克手雷纯净火球+双层巨型飞溅火花特效（0.2s反坦火球 + AT巨型火花1+2 + 50颗金属火花 + 8000强点光 + 反坦音效，零烟尘）");
             }
 
             // Build FsLocalizationPlugin delta patches for both Traditional Chinese (fs_zh_loc) and English (fs_us_loc)
@@ -1241,11 +1241,11 @@ namespace Bf1ModBuilder
             WriteFbmod(
                 outPath,
                 gameHead,
-                "4-Class V-Key Clone Arsenal (Bot-Safe + Martini 234mm Inf & AT-Sparks AP Sniper)",
+                "4-Class V-Key Clone Arsenal (Bot-Safe + Martini 234mm Inf & AT-Fireball/Sparks AP Sniper)",
                 "NieRMHY",
                 "Gameplay",
-                "2.4",
-                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). Martini-Henry Infantry runs 234mm Siege stats (320 direct + 220 blast, 5m/11m XL crater) with smokeless AT Grenade Fireball FX; Martini-Henry Sniper runs zero-destruction/zero-crater K-Bullet AP AOE (200 blast, 2.5m/5.5m, proven 54-surface trigger bullet) with huge flying AT Grenade sparks + flash + AT boom (zero fireball, zero smoke).",
+                "2.5",
+                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). Martini-Henry Infantry runs 234mm Siege stats (320 direct + 220 blast, 5m/11m XL crater) with smokeless AT Grenade Fireball FX; Martini-Henry Sniper runs zero-destruction/zero-crater K-Bullet AP AOE (200 blast, 2.5m/5.5m, proven 54-surface trigger bullet) with smokeless AT Grenade 0.2s fireball + double huge flying sparks + metal sparks + AT boom.",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified,
                 customEntries);
