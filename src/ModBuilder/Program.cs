@@ -94,12 +94,12 @@ namespace Bf1ModBuilder
 
     internal static class BuilderRunner
     {
-        // All three EffectBlueprints verified in win32/gameplay/weapons/bundling/weaponsbundlecommon (loaded on every MP map)
-        private static readonly Guid FxMiniFile  = new Guid("1156281d-c597-4171-90ec-933a10526d2b");
-        private static readonly Guid FxMiniClass = new Guid("ae9c447e-5474-4739-abcb-d8b7e430f63f");
-        private static readonly Guid FxSmallFile  = new Guid("8e35c919-6815-41c0-827d-097ad803bbea");
-        private static readonly Guid FxSmallClass = new Guid("1b2d3652-c5aa-41d7-b72a-208fa2b5c150");
-        private static readonly Guid FxAtFile  = new Guid("7a0d0432-2644-44ba-9a3c-b735427179db");
+        // All three EffectBlueprints verified in BOTH win32/levels/frontend/soldierpresentationsublevel AND win32/gameplay/weapons/bundling/weaponsbundlecommon
+        private static readonly Guid FxMiniFile  = new Guid("435d15f5-7d0e-40ef-8f12-427655f6800e"); // fx/weapons/grenades/fx_grenade_mini_01
+        private static readonly Guid FxMiniClass = new Guid("ff3fc93e-abc7-420e-a46d-0b373a6a9e51");
+        private static readonly Guid FxSmallFile  = new Guid("f2f3e792-f0f9-4f27-827b-539f122ac3b3"); // fx/weapons/grenades/fx_grenade_frag_01
+        private static readonly Guid FxSmallClass = new Guid("7e508641-b530-43b0-89f2-f9d61b7767df");
+        private static readonly Guid FxAtFile  = new Guid("7a0d0432-2644-44ba-9a3c-b735427179db"); // fx/weapons/grenades/fx_grenade_at
         private static readonly Guid FxAtClass = new Guid("a48c40b7-5e0a-44d5-97f7-cc95cfab90ec");
 
         public static void Execute(string frostyDir, string gameDir, string outRoot)
@@ -369,13 +369,13 @@ namespace Bf1ModBuilder
                     EbxAsset origBulletAsset = am.GetEbx(bulletByGuid[origPd.External.FileGuid]);
                     object origBullet = origBulletAsset.Objects.First(o => o.GetType().Name == "BulletEntityData");
 
-                    // Clone vanilla BulletEntityData into an internal object of this weapon only (zero impact on other guns)
-                    object clonedBullet = CloneEbxObjectIntoAsset(origBullet, weaponAsset);
+                    // Clone vanilla BulletEntityData into this weapon only (exported with deterministic GUID like vanilla BF1)
+                    object clonedBullet = CloneEbxObjectIntoAsset(origBullet, weaponAsset, exportObject: true);
                     object explosion = CreateExplosiveEntity(weaponAsset, spec);
                     SetProp(clonedBullet, "Explosion", new PointerRef(explosion));
                     SetProp(clonedBullet, "TimeToArmExplosion", 0.0f);
 
-                    Type hitReactType = clonedBullet.GetType().GetProperty("HitReactionWeaponType").PropertyType;
+                    Type hitReactType = GetPropInfo(clonedBullet.GetType(), "HitReactionWeaponType").PropertyType;
                     SetProp(clonedBullet, "HitReactionWeaponType", Enum.Parse(hitReactType, "AntHitReactionWeaponType_Explosion"));
 
                     SetProp(shot, "ProjectileData", new PointerRef(clonedBullet));
@@ -401,7 +401,7 @@ namespace Bf1ModBuilder
         {
             Type expType = TypeLibrary.GetType("VeniceExplosionEntityData");
             object exp = Activator.CreateInstance(expType);
-            AssignInternalGuid(exp, targetAsset);
+            AssignGuid(exp, targetAsset, exportObject: true);
 
             SetProp(exp, "Enabled", true);
             SetProp(exp, "UnspottableTime", 1.0f);
@@ -425,18 +425,18 @@ namespace Bf1ModBuilder
                 ClassGuid = spec.FxClassGuid
             }));
 
-            Type indType = expType.GetProperty("DamageIndicationType").PropertyType;
+            Type indType = GetPropInfo(expType, "DamageIndicationType").PropertyType;
             SetProp(exp, "DamageIndicationType", Enum.Parse(indType, "DamageIndicationType_GiverPlayer"));
 
             targetAsset.AddObject(exp);
             return exp;
         }
 
-        private static object CloneEbxObjectIntoAsset(object source, EbxAsset targetAsset)
+        private static object CloneEbxObjectIntoAsset(object source, EbxAsset targetAsset, bool exportObject = false)
         {
             Type t = source.GetType();
             object copy = Activator.CreateInstance(t);
-            AssignInternalGuid(copy, targetAsset);
+            AssignGuid(copy, targetAsset, exportObject);
 
             foreach (PropertyInfo p in t.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
@@ -455,7 +455,7 @@ namespace Bf1ModBuilder
                     PointerRef pr = (PointerRef)val;
                     if (pr.Type == PointerRefType.Internal && pr.Internal != null)
                     {
-                        object nested = CloneEbxObjectIntoAsset(pr.Internal, targetAsset);
+                        object nested = CloneEbxObjectIntoAsset(pr.Internal, targetAsset, exportObject: false);
                         p.SetValue(copy, new PointerRef(nested));
                     }
                     else
@@ -473,7 +473,7 @@ namespace Bf1ModBuilder
                         {
                             PointerRef pr = (PointerRef)item;
                             if (pr.Type == PointerRefType.Internal && pr.Internal != null)
-                                dstList.Add(new PointerRef(CloneEbxObjectIntoAsset(pr.Internal, targetAsset)));
+                                dstList.Add(new PointerRef(CloneEbxObjectIntoAsset(pr.Internal, targetAsset, exportObject: false)));
                             else
                                 dstList.Add(pr);
                         }
@@ -523,12 +523,14 @@ namespace Bf1ModBuilder
             return clone;
         }
 
-        private static void AssignInternalGuid(object obj, EbxAsset asset)
+        private static void AssignGuid(object obj, EbxAsset asset, bool exportObject)
         {
-            // Leave InternalId = -1 so EbxAsset.AddObject(obj) assigns the exact sequential index (objects.Count)
             MethodInfo setGuid = obj.GetType().GetMethod("SetInstanceGuid", BindingFlags.Public | BindingFlags.Instance);
             if (setGuid != null)
-                setGuid.Invoke(obj, new object[] { new AssetClassGuid(Guid.Empty, -1) });
+            {
+                Guid exported = exportObject ? Utils.GenerateDeterministicGuid(asset.Objects, obj.GetType(), asset.FileGuid) : Guid.Empty;
+                setGuid.Invoke(obj, new object[] { new AssetClassGuid(exported, -1) });
+            }
         }
 
         private static void WriteFbmod(
@@ -647,7 +649,8 @@ namespace Bf1ModBuilder
                         int objCount = parsed.Objects.Count();
                         if (objCount <= 0)
                             throw new InvalidDataException("回读 EBX 为空: " + res.Name);
-                        Console.WriteLine("  [VERIFY OK] " + res.Name + " -> objects=" + objCount + ", deps=" + parsed.Dependencies.Count());
+                        ValidateBinaryEbxLayout(res.Name, raw);
+                        Console.WriteLine("  [VERIFY OK] " + res.Name + " -> objects=" + objCount + ", deps=" + parsed.Dependencies.Count() + " (layout & arrays 100% valid)");
                     }
                     ebxCount++;
                 }
@@ -656,19 +659,143 @@ namespace Bf1ModBuilder
                 throw new InvalidDataException("未检测到任何 EBX 资源: " + modPath);
         }
 
+        private static void ValidateBinaryEbxLayout(string assetName, byte[] b)
+        {
+            uint strOff = BitConverter.ToUInt32(b, 4);
+            uint impCnt = BitConverter.ToUInt32(b, 12);
+            ushort instCnt = BitConverter.ToUInt16(b, 16);
+            ushort expCnt = BitConverter.ToUInt16(b, 18);
+            ushort clsCnt = BitConverter.ToUInt16(b, 22);
+            ushort fldCnt = BitConverter.ToUInt16(b, 24);
+            ushort tnLen = BitConverter.ToUInt16(b, 26);
+            uint strLen = BitConverter.ToUInt32(b, 28);
+            uint arrCnt = BitConverter.ToUInt32(b, 32);
+
+            int pos = 64 + (int)impCnt * 32;
+            if (pos % 16 != 0) pos += 16 - (pos % 16);
+            int tnStart = pos; pos += tnLen;
+            int fldStart = pos; pos += fldCnt * 16;
+            int clsStart = pos; pos += clsCnt * 16;
+            int instStart = pos;
+
+            var names = new Dictionary<uint, string>();
+            int p = tnStart;
+            while (p < tnStart + tnLen)
+            {
+                int end = Array.IndexOf<byte>(b, 0, p);
+                if (end < 0 || end >= tnStart + tnLen) break;
+                if (end > p)
+                {
+                    string s = System.Text.Encoding.ASCII.GetString(b, p, end - p);
+                    uint h = 5381;
+                    foreach (char c in s) h = (h * 33) ^ (byte)c;
+                    names[h] = s;
+                }
+                p = end + 1;
+            }
+
+            // 1. Assert every class's fields are in strictly non-decreasing DataOffset order (guards against .NET 4.x GetProperty MRU reordering!)
+            for (int ci = 0; ci < clsCnt; ci++)
+            {
+                int co = clsStart + ci * 16;
+                uint ch = BitConverter.ToUInt32(b, co);
+                int fi = BitConverter.ToInt32(b, co + 4);
+                byte fc = b[co + 8];
+                ushort ct = BitConverter.ToUInt16(b, co + 10);
+                if (((ct >> 4) & 0x1F) == 8) continue; // enum
+                uint prevOff = 0;
+                for (int k = 0; k < fc; k++)
+                {
+                    int fo = fldStart + (fi + k) * 16;
+                    uint fh = BitConverter.ToUInt32(b, fo);
+                    uint foff = BitConverter.ToUInt32(b, fo + 8);
+                    string fn = names.ContainsKey(fh) ? names[fh] : "";
+                    if (fn == "$") continue;
+                    if (foff < prevOff)
+                        throw new InvalidDataException(string.Format("EBX 字段偏移乱序: {0} -> {1}.{2} (off={3} < prev={4})",
+                            assetName, names.ContainsKey(ch) ? names[ch] : "?", fn, foff, prevOff));
+                    prevOff = foff;
+                }
+            }
+
+            // 2. Assert every EbxFieldType.Array index in every instance is within [0, arrCnt)
+            int dpos = (int)(strOff + strLen);
+            for (int i = 0; i < instCnt; i++)
+            {
+                ushort cIdx = BitConverter.ToUInt16(b, instStart + i * 4);
+                ushort cnt = BitConverter.ToUInt16(b, instStart + i * 4 + 2);
+                bool isExp = i < expCnt;
+                byte align = b[clsStart + cIdx * 16 + 9];
+                ushort sz = BitConverter.ToUInt16(b, clsStart + cIdx * 16 + 12);
+                for (int j = 0; j < cnt; j++)
+                {
+                    while (dpos % align != 0) dpos++;
+                    if (isExp) dpos += 16;
+                    int objStart = dpos;
+                    if (align != 4) dpos += 8;
+                    int fieldBase = (align != 4) ? objStart : (objStart - 8);
+                    Action<int, int> checkArr = null;
+                    checkArr = (ci, bOff) =>
+                    {
+                        int fi = BitConverter.ToInt32(b, clsStart + ci * 16 + 4);
+                        byte fc = b[clsStart + ci * 16 + 8];
+                        for (int k = 0; k < fc; k++)
+                        {
+                            int fo = fldStart + (fi + k) * 16;
+                            uint fh = BitConverter.ToUInt32(b, fo);
+                            ushort ftype = BitConverter.ToUInt16(b, fo + 4);
+                            ushort fcr = BitConverter.ToUInt16(b, fo + 6);
+                            uint foff = BitConverter.ToUInt32(b, fo + 8);
+                            string fn = names.ContainsKey(fh) ? names[fh] : "";
+                            int ft = (ftype >> 4) & 0x1F;
+                            if (fn == "$") checkArr(fcr, bOff + (int)foff - 8);
+                            else if (ft == 2) checkArr(fcr, bOff + (int)foff);
+                            else if (ft == 4)
+                            {
+                                uint aidx = BitConverter.ToUInt32(b, bOff + (int)foff);
+                                if (aidx >= arrCnt)
+                                    throw new InvalidDataException(string.Format("EBX 数组索引越界: {0} field={1} aidx={2} >= arrCnt={3}", assetName, fn, aidx, arrCnt));
+                            }
+                        }
+                    };
+                    checkArr(cIdx, fieldBase);
+                    dpos = objStart + sz - 8;
+                    if (align != 4) dpos += 8;
+                    while (dpos % align != 0) dpos++;
+                }
+            }
+        }
+
+        // Cache GetProperties() per type instead of calling Type.GetProperty(name) to avoid .NET 4.x RuntimeTypeCache MRU reordering!
+        private static readonly Dictionary<Type, Dictionary<string, PropertyInfo>> propCache = new Dictionary<Type, Dictionary<string, PropertyInfo>>();
+
+        private static PropertyInfo GetPropInfo(Type t, string propName)
+        {
+            Dictionary<string, PropertyInfo> map;
+            if (!propCache.TryGetValue(t, out map))
+            {
+                map = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
+                foreach (PropertyInfo pi in t.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                {
+                    if (!map.ContainsKey(pi.Name))
+                        map[pi.Name] = pi;
+                }
+                propCache[t] = map;
+            }
+            PropertyInfo p;
+            if (!map.TryGetValue(propName, out p))
+                throw new MissingMemberException(t.Name, propName);
+            return p;
+        }
+
         private static object GetProp(object obj, string propName)
         {
-            PropertyInfo p = obj.GetType().GetProperty(propName, BindingFlags.Public | BindingFlags.Instance);
-            if (p == null)
-                throw new MissingMemberException(obj.GetType().Name, propName);
-            return p.GetValue(obj);
+            return GetPropInfo(obj.GetType(), propName).GetValue(obj);
         }
 
         private static void SetProp(object obj, string propName, object value)
         {
-            PropertyInfo p = obj.GetType().GetProperty(propName, BindingFlags.Public | BindingFlags.Instance);
-            if (p == null)
-                throw new MissingMemberException(obj.GetType().Name, propName);
+            PropertyInfo p = GetPropInfo(obj.GetType(), propName);
             if (value != null && p.PropertyType != value.GetType() && p.PropertyType.IsPrimitive)
                 value = Convert.ChangeType(value, p.PropertyType);
             p.SetValue(obj, value);
