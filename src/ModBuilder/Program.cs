@@ -145,8 +145,8 @@ namespace Bf1ModBuilder
             Console.WriteLine("\n=== 构建 Mod 1: BF1-Airburst-Frag-40-Pro.fbmod ===");
             var modified = new List<ModEntry>();
 
-            // 1. mortar_airburst: 40 pure airburst shells, ~228m range (InitialSpeed.z = 78 -> matches AimArtillery 300m/scale-75 preset in exact vanilla 3.1x ratio),
-            //    tightened 4 deg spread (centered on minimap marker instead of 10 deg off-center scatter), 99 ammo + 1s replenish
+            // 1. mortar_airburst: 40 pure airburst shells, ~230m range (InitialSpeed.z=101 + Gravity=-75 -> 2.48-2.78s snappy arc matching AimArtillery 300m/scale-75 preset),
+            //    7 deg wide carpet spread, 0.25s crisp SpawnDelay, 99 ammo + 1s replenish
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_airburst";
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
@@ -156,13 +156,14 @@ namespace Bf1ModBuilder
                 foreach (string dname in new[] { "StandDispersion", "CrouchDispersion", "ProneDispersion" })
                 {
                     object sub = GetProp(disp, dname);
-                    SetProp(sub, "MinAngle", 4.0f);
-                    SetProp(sub, "MaxAngle", 4.0f);
+                    SetProp(sub, "MinAngle", 7.0f);
+                    SetProp(sub, "MaxAngle", 7.0f);
                 }
 
                 object shot = GetProp(ffd, "Shot");
                 object initSpd = GetProp(shot, "InitialSpeed");
-                SetProp(initSpd, "z", 78.0f); // (78 * 1.3)^2 / 45 ≈ 228.5m max range (fits cleanly inside AimArtillery Index 1 = 300m / scale 75!)
+                SetProp(initSpd, "z", 101.0f); // (101 * 1.3)^2 / 75 ≈ 229.9m max range, flight time ~2.48-2.78s (fits AimArtillery Index 1 = 300m / scale 75!)
+                SetProp(shot, "SpawnDelay", 0.25f); // vanilla 0.5s -> 0.25s faster tube drop response
                 SetProp(shot, "NumberOfBulletsPerShell", 40);
 
                 object fireLogic = GetProp(ffd, "FireLogic");
@@ -175,42 +176,53 @@ namespace Bf1ModBuilder
                 SetProp(ammo, "AutoReplenishDelay", 1.0f);
 
                 modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                Console.WriteLine("  [+] " + name + ": 40发纯空爆破片, InitialSpeed.z=78 (~228m), 扩散=4°(落点居中校准), 备弹=99");
+                Console.WriteLine("  [+] " + name + ": 40发纯空爆破片, InitialSpeed.z=101 (~230m, 飞行2.5-2.8s), 扩散=7°, SpawnDelay=0.25s, 备弹=99");
             }
 
-            // 2. mortar_projectile_airburst: longer TimeToLive for 228m arc + bigger frag blast radius + no self damage
+            // 2. mortar_projectile_airburst: higher gravity (-75) for snappy ~2.6s flight, shorter 0.3s arming fuse,
+            //    7m high airburst detonation (Transform.trans.y: 3m -> 7m) with 3D-compensated 10.5m/17m blast sphere + no self damage
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_projectile_airburst";
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
                 object bullet = asset.Objects.First(o => o.GetType().Name == "BulletEntityData");
-                SetProp(bullet, "TimeToLive", 25.0f);
+                SetProp(bullet, "Gravity", -75.0f);
+                SetProp(bullet, "TimeToArmExplosion", 0.3f); // vanilla 1.0s -> 0.3s quick fuse arming (avoids duds on close/steep hits)
+                SetProp(bullet, "TimeToLive", 15.0f);
 
                 foreach (object exp in asset.Objects.Where(o => o.GetType().Name == "VeniceExplosionEntityData"))
                 {
                     float dmg = Convert.ToSingle(GetProp(exp, "BlastDamage"));
                     if (dmg > 0.0f)
                     {
-                        SetProp(exp, "InnerBlastRadius", 8.0f);
-                        SetProp(exp, "BlastRadius", 15.0f);
+                        SetProp(exp, "InnerBlastRadius", 10.5f); // at h=7m -> ground full-dmg radius ≈ 7.8m
+                        SetProp(exp, "BlastRadius", 17.0f);      // at h=7m -> ground outer splash radius ≈ 15.5m
                         SetProp(exp, "BlastDamage", 85.0f);
+                        SetProp(exp, "MaxOcclusionRaycastRadius", 2.5f);
                         SetProp(exp, "AllowDamageToOwner", false);
+                        SetProp(exp, "UseEntityTransformForDetonationEffect", true);
+                        object tr = GetProp(exp, "Transform");
+                        object trans = GetProp(tr, "trans");
+                        SetProp(trans, "y", 7.0f); // vanilla 3.0m -> 7.0m true high airburst above trenches/cover
+                        SetProp(tr, "trans", trans);
+                        SetProp(exp, "Transform", tr);
                     }
                 }
 
                 modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                Console.WriteLine("  [+] " + name + ": TimeToLive=25s, Blast=85dmg (Inner=8m / Outer=15m), 防自伤");
+                Console.WriteLine("  [+] " + name + ": Gravity=-75, 引信解除保险=0.3s(原1.0s), 空爆高度=7m(原3m), 爆炸球=85dmg (10.5m/17m, 地面7.8m/15.5m), 防自伤");
             }
 
-            // 2b. mortar_smoke_firing & mortar_projectile_smoke: keep Smoke secondary slot synced with 228m range & 300m minimap
+            // 2b. mortar_smoke_firing & mortar_projectile_smoke: keep Smoke secondary slot synced with ~230m range & Gravity=-75
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_smoke_firing";
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
                 object ffd = asset.Objects.First(o => o.GetType().Name == "FiringFunctionData");
                 object shot = GetProp(ffd, "Shot");
                 object initSpd = GetProp(shot, "InitialSpeed");
-                SetProp(initSpd, "z", 78.0f);
+                SetProp(initSpd, "z", 101.0f);
+                SetProp(shot, "SpawnDelay", 0.25f);
                 modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                Console.WriteLine("  [+] " + name + ": 烟雾弹初速同步 z=78 (~228m)");
+                Console.WriteLine("  [+] " + name + ": 烟雾弹初速同步 z=101 (~230m)");
             }
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_projectile_smoke";
@@ -218,9 +230,10 @@ namespace Bf1ModBuilder
                 object proj = asset.Objects.FirstOrDefault(o => o.GetType().Name == "BulletEntityData" || o.GetType().Name == "GrenadeEntityData" || o.GetType().Name == "ProjectileEntityData");
                 if (proj != null)
                 {
-                    SetProp(proj, "TimeToLive", 25.0f);
+                    SetProp(proj, "TimeToLive", 15.0f);
+                    try { SetProp(proj, "Gravity", -75.0f); } catch { }
                     modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                    Console.WriteLine("  [+] " + name + ": TimeToLive=25s");
+                    Console.WriteLine("  [+] " + name + ": Gravity=-75, TimeToLive=15s");
                 }
             }
 
@@ -273,7 +286,7 @@ namespace Bf1ModBuilder
                     }
                     else if (!isPreview && fname == "0xf79143d4")
                     {
-                        SetProp(f, "Value", (CString)"Float32 4.5");
+                        SetProp(f, "Value", (CString)"Float32 3.5");
                         fields[i] = f;
                         patchedFields++;
                     }
@@ -339,8 +352,8 @@ namespace Bf1ModBuilder
                 "Airburst Mortar 40 Frag Pro (Long Range + Wide Spread + 1s CD)",
                 "NieRMHY (based on maniac1um/BF1-MODS)",
                 "Gameplay",
-                "2.1",
-                "Pure 40-round Airburst Frag salvo (no incendiary), ~228m range calibrated to 300m/scale-75 minimap & HUD gauge (zero ClipToEdge), centered 4 deg spread + 8m/15m blast radius, 99 rounds, and 1s ultra-fast deploy cooldown.",
+                "2.2",
+                "Pure 40-round Airburst Frag salvo, ~230m snappy arc (2.5-2.8s flight, Gravity=-75) calibrated to 300m/scale-75 minimap, 7 deg spread, 7m high airburst (10.5m/17m blast sphere), 0.3s quick arming fuse, 99 rounds, and 1s deploy CD.",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified);
         }
