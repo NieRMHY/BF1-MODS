@@ -84,10 +84,19 @@ namespace Bf1ModBuilder
         public int MagCapacity;
         public int NumMagazines;
         public bool ZeroOverheat;
+        public bool LaserHitscan;
+        public float HitscanSpeed;
+        public string GunSwayAsset;
+        public uint BulletMaterialPacked;
+        public uint ExplosionMaterialPacked;
+        public float DirectDamageOverride;
+        public float ImpactImpulseOverride;
         public float BlastDamage;
         public float InnerBlastRadius;
         public float BlastRadius;
         public float BlastImpulse;
+        public float MaxOcclusionRadius;
+        public float CameraShockwaveRadius;
         public Guid FxFileGuid;
         public Guid FxClassGuid;
     }
@@ -522,65 +531,86 @@ namespace Bf1ModBuilder
             {
                 new ExplosiveWeaponSpec
                 {
-                    Label = "突击兵 · SMG 08/18 (小范围爆炸 + 无限弹匣 + 永不过热)",
+                    Label = "突击兵 · SMG 08/18 (小范围爆炸 + 命中人体必爆 + 无限弹匣 + 永不过热)",
                     WeaponAsset = "xpack2/gameplay/weapons/maximsmg/maximsmg",
                     TargetFfdIndices = new[] { 0, 1 },
                     KeepBoltReload = false,
                     MagCapacity = 999,
                     NumMagazines = 99,
                     ZeroOverheat = true,
+                    BulletMaterialPacked = 2482208768u,    // 20mm Becker: NeverPenetrate=True on all soldier hitboxes -> detonates directly on soldiers!
+                    ExplosionMaterialPacked = 1562738688u, // 20mm Mini HE: full soldier blast (1.0x), light cover demo, clean rapid-fire FX
                     BlastDamage = 45.0f,
                     InnerBlastRadius = 1.2f,
                     BlastRadius = 2.5f,
                     BlastImpulse = 350.0f,
+                    MaxOcclusionRadius = 0.5f,
+                    CameraShockwaveRadius = 0.0f,
                     FxFileGuid = FxMiniFile,
                     FxClassGuid = FxMiniClass
                 },
                 new ExplosiveWeaponSpec
                 {
-                    Label = "医疗兵 · Fedorov Avtomat 费德洛夫 (中范围爆炸 + 无限弹匣)",
+                    Label = "医疗兵 · Fedorov Avtomat 费德洛夫 (中范围爆炸 + 命中人体必爆 + 无限弹匣)",
                     WeaponAsset = "xpack2/gameplay/weapons/fedorovavtomat/fedorovavtomat",
                     TargetFfdIndices = new[] { 0 },
                     KeepBoltReload = false,
                     MagCapacity = 999,
                     NumMagazines = 99,
                     ZeroOverheat = false,
+                    BulletMaterialPacked = 2482208768u,    // 20mm Becker: NeverPenetrate=True on all soldier hitboxes -> detonates directly on soldiers!
+                    ExplosionMaterialPacked = 929529856u,  // Frag Grenade: full soldier blast (1.0x), light wall/tank splash, small crater
                     BlastDamage = 65.0f,
                     InnerBlastRadius = 1.8f,
                     BlastRadius = 3.5f,
                     BlastImpulse = 550.0f,
+                    MaxOcclusionRadius = 0.5f,
+                    CameraShockwaveRadius = 0.0f,
                     FxFileGuid = FxSmallFile,
                     FxClassGuid = FxSmallClass
                 },
                 new ExplosiveWeaponSpec
                 {
-                    Label = "支援兵 · M1917 MG 勃朗宁 (小范围压制爆炸 + 无限弹匣 + 永不过热)",
+                    Label = "支援兵 · M1917 MG 勃朗宁 (小范围压制爆炸 + 命中人体必爆 + 无限弹匣 + 永不过热)",
                     WeaponAsset = "xpack3/gameplay/weapons/browningm1917/browningm1917",
                     TargetFfdIndices = new[] { 0 },
                     KeepBoltReload = false,
                     MagCapacity = 999,
                     NumMagazines = 99,
                     ZeroOverheat = true,
+                    BulletMaterialPacked = 2482208768u,    // 20mm Becker: NeverPenetrate=True on all soldier hitboxes -> fixes LMG passing through soldiers without detonating!
+                    ExplosionMaterialPacked = 1562738688u, // 20mm Mini HE: full soldier blast (1.0x), light cover demo, clean rapid-fire FX
                     BlastDamage = 45.0f,
                     InnerBlastRadius = 1.2f,
                     BlastRadius = 2.5f,
                     BlastImpulse = 350.0f,
+                    MaxOcclusionRadius = 0.5f,
+                    CameraShockwaveRadius = 0.0f,
                     FxFileGuid = FxMiniFile,
                     FxClassGuid = FxMiniClass
                 },
                 new ExplosiveWeaponSpec
                 {
-                    Label = "侦察兵 · Martini-Henry 马提尼-亨利 (大范围高伤爆炸 + 保留经典单发拉栓换弹)",
+                    Label = "侦察兵 · Martini-Henry 马提尼-亨利 (穿甲拆墙弹坑重爆 + 无下坠直线指哪打哪 + 保留单发拉栓)",
                     WeaponAsset = "gameplay/weapons/singleaction/martinihenry/martinihenry",
                     TargetFfdIndices = new[] { 0 },
                     KeepBoltReload = true,
                     MagCapacity = 1,
                     NumMagazines = 200,
                     ZeroOverheat = false,
+                    LaserHitscan = true,
+                    HitscanSpeed = 3500.0f,
+                    GunSwayAsset = "gameplay/weapons/singleaction/martinihenry/martinihenry_gunsway",
+                    BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (A7V/FieldGun/BL9): NeverPenetrate=True on soldiers + Tank AP 1.0~1.5x + Concrete wall 4.44x DEMO
+                    ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition: Tank 2.5x + Walls 5.0x + Medium deep crater (DDT_MediumBlast_01) + Medium debris FX
+                    DirectDamageOverride = 150.0f,
+                    ImpactImpulseOverride = 2500.0f,
                     BlastDamage = 130.0f,
                     InnerBlastRadius = 3.0f,
                     BlastRadius = 6.5f,
                     BlastImpulse = 1200.0f,
+                    MaxOcclusionRadius = 1.5f,
+                    CameraShockwaveRadius = 2.0f,
                     FxFileGuid = FxAtFile,
                     FxClassGuid = FxAtClass
                 }
@@ -635,10 +665,121 @@ namespace Bf1ModBuilder
                     SetProp(clonedBullet, "Explosion", new PointerRef(explosion));
                     SetProp(clonedBullet, "TimeToArmExplosion", 0.0f);
 
+                    if (spec.BulletMaterialPacked != 0u)
+                    {
+                        object bMat = GetProp(clonedBullet, "MaterialPair");
+                        SetProp(bMat, "Packed", spec.BulletMaterialPacked);
+                        SetProp(clonedBullet, "MaterialPair", bMat);
+                    }
+
+                    if (spec.DirectDamageOverride > 0.0f)
+                    {
+                        SetProp(clonedBullet, "StartDamage", spec.DirectDamageOverride);
+                        SetProp(clonedBullet, "EndDamage", spec.DirectDamageOverride);
+                        PointerRef curveRef = (PointerRef)GetProp(clonedBullet, "DamageCurve");
+                        if (curveRef.Type == PointerRefType.Internal && curveRef.Internal != null)
+                        {
+                            IList pts = GetProp(curveRef.Internal, "Points") as IList;
+                            if (pts != null)
+                            {
+                                for (int pi = 0; pi < pts.Count; pi++)
+                                {
+                                    object pt = pts[pi];
+                                    SetProp(pt, "Y", spec.DirectDamageOverride);
+                                    SetProp(pt, "K", 0.0f);
+                                    pts[pi] = pt;
+                                }
+                            }
+                        }
+                    }
+
+                    if (spec.ImpactImpulseOverride > 0.0f)
+                    {
+                        SetProp(clonedBullet, "ImpactImpulse", spec.ImpactImpulseOverride);
+                    }
+
                     Type hitReactType = GetPropInfo(clonedBullet.GetType(), "HitReactionWeaponType").PropertyType;
                     SetProp(clonedBullet, "HitReactionWeaponType", Enum.Parse(hitReactType, "AntHitReactionWeaponType_Explosion"));
 
+                    if (spec.LaserHitscan)
+                    {
+                        // Zero gravity & drag + ultra-fast straight trajectory + exact camera-center origin
+                        SetProp(clonedBullet, "Gravity", 0.0f);
+                        SetProp(clonedBullet, "Drag", 0.0f);
+                        SetProp(clonedBullet, "InitialSpeed", spec.HitscanSpeed);
+                        SetProp(clonedBullet, "TimeToLive", 2.0f);
+                        SetProp(clonedBullet, "VisualConvergeDistance", 5.0f);
+                        SetProp(clonedBullet, "VisualConvergenceDelay", 0.0f);
+                        SetProp(clonedBullet, "VisualConvergenceDuration", 0.01f);
+
+                        SetVec3Prop(shot, "InitialSpeed", 0.0f, 0.0f, spec.HitscanSpeed);
+                        SetVec3Prop(shot, "InitialDirection", 0.0f, 0.0f, 1.0f);
+                        SetVec3Prop(shot, "CameraSpawnOffset", 0.0f, 0.0f, 0.0f);
+                        SetProp(shot, "ForceSpawnToCamera", true);
+                        SetProp(shot, "ActiveForceSpawnToCamera", true);
+
+                        object wdisp = GetProp(ffd, "WeaponDispersion");
+                        foreach (string dname in new[] { "StandDispersion", "CrouchDispersion", "ProneDispersion" })
+                        {
+                            object sub = GetProp(wdisp, dname);
+                            SetProp(sub, "MinAngle", 0.0f);
+                            SetProp(sub, "MaxAngle", 0.0f);
+                            SetProp(sub, "IncreasePerShot", 0.0f);
+                            SetProp(wdisp, dname, sub);
+                        }
+                        SetProp(wdisp, "JumpDispersionAngle", 0.0f);
+                        SetProp(wdisp, "ProneTransitionDispersionAngle", 0.0f);
+                        SetProp(wdisp, "MoveDispersionAngle", 0.0f);
+                        SetProp(wdisp, "MoveZoomedDispersionAngle", 0.0f);
+                        SetProp(ffd, "WeaponDispersion", wdisp);
+                    }
+
                     SetProp(shot, "ProjectileData", new PointerRef(clonedBullet));
+                    SetProp(ffd, "Shot", shot);
+                }
+
+                if (spec.LaserHitscan)
+                {
+                    // Also patch variant WeaponShotModifiers (e.g. Martini-Henry Sniper side-scope offset & 440m/s override)
+                    int shotModCount = 0;
+                    foreach (object sm in weaponAsset.Objects.Where(o => o.GetType().Name == "WeaponShotModifier"))
+                    {
+                        SetVec3Prop(sm, "InitialSpeed", 0.0f, 0.0f, spec.HitscanSpeed);
+                        SetVec3Prop(sm, "InitialDirection", 0.0f, 0.0f, 1.0f);
+                        SetVec3Prop(sm, "CameraSpawnOffset", 0.0f, 0.0f, 0.0f);
+                        shotModCount++;
+                    }
+
+                    // Flatten all WeaponZeroingModifier modes so switching zeroing distance (V key) never tilts shots upward/sideways
+                    int zeroModCount = 0;
+                    foreach (object zm in weaponAsset.Objects.Where(o => o.GetType().Name == "WeaponZeroingModifier"))
+                    {
+                        IList modes = GetProp(zm, "Modes") as IList;
+                        if (modes != null)
+                        {
+                            for (int i = 0; i < modes.Count; i++)
+                            {
+                                object mode = modes[i];
+                                SetProp(mode, "Pitch", 0.0f);
+                                SetProp(mode, "Yaw", 0.0f);
+                                modes[i] = mode;
+                            }
+                            zeroModCount++;
+                        }
+                    }
+
+                    Console.WriteLine("    -> 无弹道/无下坠校准: v0=" + spec.HitscanSpeed + "m/s, Gravity=0, Drag=0, CameraSpawnOffset=(0,0,0), ShotMod=" + shotModCount + ", ZeroingMod=" + zeroModCount);
+
+                    if (!string.IsNullOrEmpty(spec.GunSwayAsset))
+                    {
+                        EbxAssetEntry swayEntry = am.GetEbxEntry(spec.GunSwayAsset);
+                        if (swayEntry == null)
+                            throw new InvalidOperationException("找不到 GunSway 资产: " + spec.GunSwayAsset);
+                        EbxAsset swayAsset = am.GetEbx(swayEntry);
+                        ZeroGunSwayDispersion(swayAsset);
+                        modified.Add(new ModEntry { AssetName = spec.GunSwayAsset, Asset = swayAsset });
+                        Console.WriteLine("    -> 零散布精准校准: " + spec.GunSwayAsset + " (腰射/开镜/移动/跳跃/压制全姿态 Min=Max=0°)");
+                    }
                 }
 
                 modified.Add(new ModEntry { AssetName = spec.WeaponAsset, Asset = weaponAsset });
@@ -648,11 +789,11 @@ namespace Bf1ModBuilder
             WriteFbmod(
                 outPath,
                 gameHead,
-                "4-Class Explosive Arsenal (SMG08/Fedorov/M1917 Infinite + Martini Bolt-Action HE)",
+                "4-Class Explosive Arsenal (SMG08/Fedorov/M1917 On-Body HE + Martini Hitscan AP Demolition)",
                 "NieRMHY",
                 "Gameplay",
-                "1.0",
-                "One explosive-ammo weapon per class: Assault SMG 08/18, Medic Fedorov Avtomat, Support M1917 MG (infinite mag + no overheat + small/medium HE splash), Scout Martini-Henry (heavy HE blast, authentic bolt-action reload preserved).",
+                "1.2",
+                "One explosive-ammo weapon per class: Assault SMG 08/18, Medic Fedorov Avtomat, Support M1917 MG (20mm NeverPenetrate soldier-impact HE + infinite mag + no overheat), Scout Martini-Henry (heavy AP/demolition/crater blast, zero-drop 3500m/s laser hitscan & zero spread for Infantry/Sniper, authentic bolt-action reload preserved).",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified);
         }
@@ -947,6 +1088,102 @@ namespace Bf1ModBuilder
                 modified);
         }
 
+        private static void SetVec3Prop(object parent, string propName, float x, float y, float z)
+        {
+            object v = GetProp(parent, propName);
+            SetProp(v, "x", x);
+            SetProp(v, "y", y);
+            SetProp(v, "z", z);
+            SetProp(parent, propName, v);
+        }
+
+        private static object ZeroGunSwayDispersionData(object disp)
+        {
+            SetProp(disp, "MinAngle", 0.0f);
+            SetProp(disp, "MaxAngle", 0.0f);
+            SetProp(disp, "IncreasePerShot", 0.0f);
+            return disp;
+        }
+
+        private static object ZeroGunSwayDispersionModData(object mod)
+        {
+            SetProp(mod, "MinAngleModifier", 0.0f);
+            SetProp(mod, "MaxAngleModifier", 0.0f);
+            SetProp(mod, "IncreasePerShotModifier", 0.0f);
+            return mod;
+        }
+
+        private static void ZeroGunSwayDispersion(EbxAsset swayAsset)
+        {
+            foreach (object gsd in swayAsset.Objects.Where(o => o.GetType().Name == "GunSwayData"))
+            {
+                IList dispList = GetProp(gsd, "Dispersion") as IList;
+                if (dispList != null)
+                {
+                    for (int i = 0; i < dispList.Count; i++)
+                        dispList[i] = ZeroGunSwayDispersionData(dispList[i]);
+                }
+
+                // Stand (NoZoom / Zoom -> BaseValue, Moving, Jumping, Sprinting)
+                object stand = GetProp(gsd, "Stand");
+                foreach (string zn in new[] { "NoZoom", "Zoom" })
+                {
+                    object z = GetProp(stand, zn);
+                    foreach (string fn in new[] { "BaseValue", "Moving", "Jumping", "Sprinting" })
+                        SetProp(z, fn, ZeroGunSwayDispersionData(GetProp(z, fn)));
+                    SetProp(stand, zn, z);
+                }
+                SetProp(gsd, "Stand", stand);
+
+                // Crouch & Prone (NoZoom / Zoom -> BaseValue, Moving)
+                foreach (string stName in new[] { "Crouch", "Prone" })
+                {
+                    object st = GetProp(gsd, stName);
+                    foreach (string zn in new[] { "NoZoom", "Zoom" })
+                    {
+                        object z = GetProp(st, zn);
+                        foreach (string fn in new[] { "BaseValue", "Moving" })
+                            SetProp(z, fn, ZeroGunSwayDispersionData(GetProp(z, fn)));
+                        SetProp(st, zn, z);
+                    }
+                    SetProp(gsd, stName, st);
+                }
+
+                // StanceTransitionDispersion list + named stance transitions
+                IList transList = GetProp(gsd, "StanceTransitionDispersion") as IList;
+                if (transList != null)
+                {
+                    for (int i = 0; i < transList.Count; i++)
+                    {
+                        object tr = transList[i];
+                        SetProp(tr, "MaxPenaltyValue", ZeroGunSwayDispersionData(GetProp(tr, "MaxPenaltyValue")));
+                        transList[i] = tr;
+                    }
+                }
+                foreach (string trName in new[] { "ProneToCrouch", "ProneToStand", "CrouchToProne", "CrouchToStand", "StandToProne", "StandToCrouch" })
+                {
+                    object tr = GetProp(gsd, trName);
+                    SetProp(tr, "MaxPenaltyValue", ZeroGunSwayDispersionData(GetProp(tr, "MaxPenaltyValue")));
+                    SetProp(gsd, trName, tr);
+                }
+
+                // Suppression dispersion penalties (both list and named Unzoomed/Zoomed structs)
+                IList supList = GetProp(gsd, "SuppressionDispersionModifiers") as IList;
+                if (supList != null)
+                {
+                    for (int i = 0; i < supList.Count; i++)
+                        supList[i] = ZeroGunSwayDispersionModData(supList[i]);
+                }
+                foreach (string supName in new[] { "SuppressionModifierUnzoomed", "SuppressionModifierZoomed" })
+                {
+                    object sm = GetProp(gsd, supName);
+                    foreach (string fn in new[] { "DispersionMod", "MovingDispersionMod", "SprintingDispersionMod" })
+                        SetProp(sm, fn, ZeroGunSwayDispersionModData(GetProp(sm, fn)));
+                    SetProp(gsd, supName, sm);
+                }
+            }
+        }
+
         private static object CreateExplosiveEntity(EbxAsset targetAsset, ExplosiveWeaponSpec spec)
         {
             Type expType = TypeLibrary.GetType("VeniceExplosionEntityData");
@@ -963,12 +1200,19 @@ namespace Bf1ModBuilder
             SetProp(exp, "ShockwaveDamage", 1.0f);
             SetProp(exp, "ShockwaveRadius", spec.BlastRadius * 1.5f);
             SetProp(exp, "ShockwaveTime", 0.25f);
-            SetProp(exp, "MaxOcclusionRaycastRadius", 0.5f);
+            SetProp(exp, "CameraShockwaveRadius", spec.CameraShockwaveRadius);
+            SetProp(exp, "MaxOcclusionRaycastRadius", spec.MaxOcclusionRadius > 0.0f ? spec.MaxOcclusionRadius : 0.5f);
             SetProp(exp, "AllowDamageToOwner", false);
             SetProp(exp, "ApplyBlastDamageToVehiclesAndCharactersInstantly", true);
             SetProp(exp, "DisableStaticEntityOcclusion", true);
             SetProp(exp, "DisableOcclusionOutsideBlastRadius", true);
             SetProp(exp, "NoFriendliesEffectOnEnabledFriendlyFire", true);
+            if (spec.ExplosionMaterialPacked != 0u)
+            {
+                object eMat = GetProp(exp, "MaterialPair");
+                SetProp(eMat, "Packed", spec.ExplosionMaterialPacked);
+                SetProp(exp, "MaterialPair", eMat);
+            }
             SetProp(exp, "DetonationEffect", new PointerRef(new EbxImportReference
             {
                 FileGuid = spec.FxFileGuid,
