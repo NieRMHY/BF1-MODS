@@ -75,18 +75,27 @@ namespace Bf1ModBuilder
         public EbxAsset Asset;
     }
 
-    internal sealed class ExplosiveWeaponSpec
+    internal sealed class CustomModEntry
     {
-        public string Label;
-        public string WeaponAsset;
-        public int[] TargetFfdIndices;
+        public string AssetName;
+        public int HandlerHash;
+        public byte[] Data;
+        public Dictionary<uint, string> ExpectedLocStrings; // optional: for VerifyFbmod live round-trip decode check
+    }
+
+    internal sealed class SkinPresetSpec
+    {
+        public string SkinUnlockName;       // UnlockAsset basename, e.g. U_MartiniHenry_Battlepacks_Royal_T3S1
+        public string NameSid;              // Localization SID, e.g. ID_P_SKIN_NAME_U_MARTINIHENRY_BATTLEPACKS_ROYAL_T3S1
+        public string DisplayNameZh;        // Traditional Chinese (fs_zh_loc)
+        public string DisplayNameEn;        // English (fs_us_loc)
         public bool KeepBoltReload;
         public int MagCapacity;
         public int NumMagazines;
         public bool ZeroOverheat;
         public bool LaserHitscan;
         public float HitscanSpeed;
-        public string GunSwayAsset;
+        public bool HasExplosion;
         public uint BulletMaterialPacked;
         public uint ExplosionMaterialPacked;
         public float DirectDamageOverride;
@@ -99,17 +108,34 @@ namespace Bf1ModBuilder
         public float CameraShockwaveRadius;
         public Guid FxFileGuid;
         public Guid FxClassGuid;
+        // AA proximity fuse (VehicleDetonation)
+        public bool HasVehicleDetonation;
+        public float VehicleDetonationRadius;
+        public float VehicleDetonationActivationDelay;
+        public bool DetonateOnTimeout;
+        public float TimeToLiveOverride;
+    }
+
+    internal sealed class SkinGatedWeaponSpec
+    {
+        public string Label;
+        public string WeaponAsset;
+        public SkinPresetSpec[] Presets;
     }
 
     internal static class BuilderRunner
     {
-        // All three EffectBlueprints verified in BOTH win32/levels/frontend/soldierpresentationsublevel AND win32/gameplay/weapons/bundling/weaponsbundlecommon
-        private static readonly Guid FxMiniFile  = new Guid("435d15f5-7d0e-40ef-8f12-427655f6800e"); // fx/weapons/grenades/fx_grenade_mini_01
-        private static readonly Guid FxMiniClass = new Guid("ff3fc93e-abc7-420e-a46d-0b373a6a9e51");
-        private static readonly Guid FxSmallFile  = new Guid("f2f3e792-f0f9-4f27-827b-539f122ac3b3"); // fx/weapons/grenades/fx_grenade_frag_01
-        private static readonly Guid FxSmallClass = new Guid("7e508641-b530-43b0-89f2-f9d61b7767df");
-        private static readonly Guid FxAtFile  = new Guid("7a0d0432-2644-44ba-9a3c-b735427179db"); // fx/weapons/grenades/fx_grenade_at
-        private static readonly Guid FxAtClass = new Guid("a48c40b7-5e0a-44d5-97f7-cc95cfab90ec");
+        // All five EffectBlueprints verified in BOTH win32/levels/frontend/soldierpresentationsublevel (1818) AND win32/gameplay/weapons/bundling/weaponsbundlecommon (5)
+        private static readonly Guid FxMiniFile     = new Guid("435d15f5-7d0e-40ef-8f12-427655f6800e"); // fx/weapons/grenades/fx_grenade_mini_01
+        private static readonly Guid FxMiniClass    = new Guid("ff3fc93e-abc7-420e-a46d-0b373a6a9e51");
+        private static readonly Guid FxSmallFile    = new Guid("f2f3e792-f0f9-4f27-827b-539f122ac3b3"); // fx/weapons/grenades/fx_grenade_frag_01
+        private static readonly Guid FxSmallClass   = new Guid("7e508641-b530-43b0-89f2-f9d61b7767df");
+        private static readonly Guid FxAtFile       = new Guid("7a0d0432-2644-44ba-9a3c-b735427179db"); // fx/weapons/grenades/fx_grenade_at
+        private static readonly Guid FxAtClass      = new Guid("a48c40b7-5e0a-44d5-97f7-cc95cfab90ec");
+        private static readonly Guid FxDynamiteFile = new Guid("53860585-2e94-470c-b886-e1793876746f"); // fx/weapons/gadgets/fx_dynamite_01
+        private static readonly Guid FxDynamiteClass= new Guid("4693f05a-9b18-4fd0-8e42-1a9572ea2632");
+        private static readonly Guid FxAaFlakFile   = new Guid("0d01ce34-dd0a-4a37-a8e7-d0fb485c6795"); // fx/weapons/aa/fx_exp_l_aa
+        private static readonly Guid FxAaFlakClass  = new Guid("0373fd58-ea18-4eeb-b316-bb52e1b6dff4");
 
         private static PointerRef MakeExternalRef(AssetManager am, string assetName)
         {
@@ -144,17 +170,17 @@ namespace Bf1ModBuilder
             string airburstPath = Path.Combine(outRoot, "Airburst-Mortar-V2", "V0.5", "Mod", "BF1-Airburst-Frag-40-Pro.fbmod");
             Directory.CreateDirectory(Path.GetDirectoryName(airburstPath));
             BuildAirburstMortarV2(am, fs.Head, airburstPath);
-            VerifyFbmod(airburstPath);
+            VerifyFbmod(airburstPath, am, frostyDir, null);
 
             string arsenalPath = Path.Combine(outRoot, "Explosive-Arsenal", "V0.5", "Mod", "BF1-Explosive-Arsenal-4Class.fbmod");
             Directory.CreateDirectory(Path.GetDirectoryName(arsenalPath));
-            BuildExplosiveArsenal(am, fs.Head, arsenalPath);
-            VerifyFbmod(arsenalPath);
+            var arsenalCustomEntries = BuildExplosiveArsenal(am, frostyDir, fs.Head, arsenalPath);
+            VerifyFbmod(arsenalPath, am, frostyDir, arsenalCustomEntries);
 
             string vehiclesPath = Path.Combine(outRoot, "Vehicles-Unlimited", "V0.5", "Mod", "BF1-Vehicles-Unlimited-NoCD.fbmod");
             Directory.CreateDirectory(Path.GetDirectoryName(vehiclesPath));
             BuildVehiclesUnlimitedMod(am, fs.Head, vehiclesPath);
-            VerifyFbmod(vehiclesPath);
+            VerifyFbmod(vehiclesPath, am, frostyDir, null);
 
             Console.WriteLine("\n[SUCCESS] 全部 .fbmod 构建并回读校验通过！");
         }
@@ -511,9 +537,108 @@ namespace Bf1ModBuilder
                 modified);
         }
 
-        private static void BuildExplosiveArsenal(AssetManager am, uint gameHead, string outPath)
+        private static uint HashLocSid(string sid)
         {
-            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod ===");
+            uint num = uint.MaxValue;
+            for (int i = 0; i < sid.Length; i++)
+                num = (uint)sid[i] + 33u * num;
+            return num;
+        }
+
+        private static List<ushort> ReadLocHistogram(AssetManager am, string locAssetName)
+        {
+            EbxAsset locAsset = am.GetEbx(am.GetEbxEntry(locAssetName));
+            Guid hc = (Guid)GetProp(locAsset.RootObject, "HistogramChunk");
+            byte[] histRaw;
+            using (Stream s = am.GetChunk(am.GetChunkEntry(hc)))
+            using (MemoryStream ms = new MemoryStream())
+            {
+                s.CopyTo(ms);
+                histRaw = ms.ToArray();
+            }
+            var list = new List<ushort>();
+            using (NativeReader nr = new NativeReader(new MemoryStream(histRaw)))
+            {
+                nr.ReadUInt();
+                uint size = nr.ReadUInt();
+                nr.ReadUInt();
+                long cnt = (long)size / 2;
+                for (int i = 0; i < cnt; i++)
+                    list.Add(nr.ReadUShort());
+            }
+            return list;
+        }
+
+        private static string DecodeLocBytes(byte[] raw, List<ushort> hist)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < raw.Length; i++)
+            {
+                byte b = raw[i];
+                if (b < 0x80)
+                {
+                    sb.Append((char)b);
+                }
+                else
+                {
+                    ushort v = hist[b];
+                    if (v >= 0x80)
+                    {
+                        sb.Append((char)v);
+                    }
+                    else if (i + 1 < raw.Length)
+                    {
+                        byte b2 = raw[++i];
+                        if (b2 >= 0x80)
+                        {
+                            int idx = (b2 - 0x80) + (v << 7);
+                            sb.Append(idx < hist.Count ? (char)hist[idx] : '?');
+                        }
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static CustomModEntry BuildLocPatchEntry(AssetManager am, Assembly fsLocAsm, string locAssetName, Dictionary<string, string> sidToText)
+        {
+            List<ushort> hist = ReadLocHistogram(am, locAssetName);
+            var supportedChars = new HashSet<char>(hist.Select(u => (char)u));
+
+            Type modAssetType = fsLocAsm.GetType("FsLocalizationPlugin.ModifiedFsLocalizationAsset");
+            if (modAssetType == null)
+                throw new InvalidOperationException("FsLocalizationPlugin.dll 中缺少 ModifiedFsLocalizationAsset 类型");
+
+            object modAsset = Activator.CreateInstance(modAssetType);
+            MethodInfo addStr = modAssetType.GetMethod("AddString", BindingFlags.Public | BindingFlags.Instance);
+            MethodInfo saveMethod = modAssetType.GetMethod("Save", BindingFlags.Public | BindingFlags.Instance);
+
+            var expected = new Dictionary<uint, string>();
+            foreach (var kv in sidToText)
+            {
+                foreach (char c in kv.Value)
+                {
+                    if (c >= 0x80 && !supportedChars.Contains(c))
+                        throw new InvalidOperationException("本地化码表 " + locAssetName + " 不支持字符 '" + c + "' (U+" + ((int)c).ToString("X4") + ")，词条: " + kv.Key + " -> " + kv.Value);
+                }
+                uint hash = HashLocSid(kv.Key);
+                addStr.Invoke(modAsset, new object[] { hash, kv.Value });
+                expected[hash] = kv.Value;
+            }
+
+            byte[] rawModData = (byte[])saveMethod.Invoke(modAsset, null);
+            return new CustomModEntry
+            {
+                AssetName = locAssetName.ToLowerInvariant(),
+                HandlerHash = Frosty.Hash.Fnv1.HashString("fsuitextdatabase"),
+                Data = rawModData,
+                ExpectedLocStrings = expected
+            };
+        }
+
+        private static List<CustomModEntry> BuildExplosiveArsenal(AssetManager am, string frostyDir, uint gameHead, string outPath)
+        {
+            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.0 皮肤绑定多形态 + 原皮100%原版防Bot + 繁中/英文皮肤改名) ===");
 
             // Build bullet-guid -> asset lookup inside weaponsbundlecommon so each weapon clones its exact vanilla ballistics
             var bulletByGuid = new Dictionary<Guid, EbxAssetEntry>();
@@ -527,275 +652,498 @@ namespace Bf1ModBuilder
                 catch { }
             }
 
-            var specs = new[]
+            // Build UnlockAsset basename -> ExportedGuid lookup for Battlepack skins of our 4 weapons
+            var skinUnlockGuids = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+            foreach (EbxAssetEntry e in am.EnumerateEbx("UnlockAsset").Where(x => x.Name.IndexOf("battlepacks", StringComparison.OrdinalIgnoreCase) >= 0))
             {
-                new ExplosiveWeaponSpec
+                string bn = Path.GetFileName(e.Name);
+                if (bn.StartsWith("U_MaximSMG_", StringComparison.OrdinalIgnoreCase) ||
+                    bn.StartsWith("U_FedorovAvtomat_", StringComparison.OrdinalIgnoreCase) ||
+                    bn.StartsWith("U_BrowningM1917_", StringComparison.OrdinalIgnoreCase) ||
+                    bn.StartsWith("U_MartiniHenry_", StringComparison.OrdinalIgnoreCase))
                 {
-                    Label = "突击兵 · SMG 08/18 (小范围爆炸 + 命中人体必爆 + 无限弹匣 + 永不过热)",
+                    EbxAsset ua = am.GetEbx(e);
+                    AssetClassGuid ig = (AssetClassGuid)GetProp(ua.RootObject, "__InstanceGuid");
+                    skinUnlockGuids[bn] = ig.ExportedGuid;
+                }
+            }
+
+            var weaponSpecs = new[]
+            {
+                new SkinGatedWeaponSpec
+                {
+                    Label = "突击兵 · SMG 08/18 (原皮100%原版给Bot，3个传说金皮切换3种形态)",
                     WeaponAsset = "xpack2/gameplay/weapons/maximsmg/maximsmg",
-                    TargetFfdIndices = new[] { 0, 1 },
-                    KeepBoltReload = false,
-                    MagCapacity = 999,
-                    NumMagazines = 99,
-                    ZeroOverheat = true,
-                    BulletMaterialPacked = 2482208768u,    // 20mm Becker: NeverPenetrate=True on all soldier hitboxes -> detonates directly on soldiers!
-                    ExplosionMaterialPacked = 1562738688u, // 20mm Mini HE: full soldier blast (1.0x), light cover demo, clean rapid-fire FX
-                    BlastDamage = 45.0f,
-                    InnerBlastRadius = 1.2f,
-                    BlastRadius = 2.5f,
-                    BlastImpulse = 350.0f,
-                    MaxOcclusionRadius = 0.5f,
-                    CameraShockwaveRadius = 0.0f,
-                    FxFileGuid = FxMiniFile,
-                    FxClassGuid = FxMiniClass
+                    Presets = new[]
+                    {
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_MaximSMG_Battlepacks_Faberge_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_MAXIMSMG_BATTLEPACKS_FABERGE_T3S1",
+                            DisplayNameZh = "馮·克魯克 [無限輕爆]",
+                            DisplayNameEn = "Von Kluck [Inf Light HE]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
+                            ExplosionMaterialPacked = 1562738688u, // 20mm Mini HE
+                            BlastDamage = 45.0f, InnerBlastRadius = 1.2f, BlastRadius = 2.5f, BlastImpulse = 350.0f,
+                            MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
+                            FxFileGuid = FxMiniFile, FxClassGuid = FxMiniClass
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_MaximSMG_Battlepacks_Y201_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_MAXIMSMG_BATTLEPACKS_Y201_T3S1",
+                            DisplayNameZh = "巴赫馬奇 [無限實彈]",
+                            DisplayNameEn = "Bakhmach [Inf Pure]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
+                            HasExplosion = false
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_MaximSMG_Battlepacks_Y201_T3S2",
+                            NameSid = "ID_P_SKIN_NAME_U_MAXIMSMG_BATTLEPACKS_Y201_T3S2",
+                            DisplayNameZh = "菲力克斯穆勒 [重爆拆牆]",
+                            DisplayNameEn = "Felixmüller [Heavy Demo]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (NeverPenetrate + Tank AP + Wall Demo)
+                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition (Tank 2.5x, Walls 5x, Crater)
+                            BlastDamage = 85.0f, InnerBlastRadius = 2.0f, BlastRadius = 4.5f, BlastImpulse = 700.0f,
+                            MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
+                            FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
+                        }
+                    }
                 },
-                new ExplosiveWeaponSpec
+                new SkinGatedWeaponSpec
                 {
-                    Label = "医疗兵 · Fedorov Avtomat 费德洛夫 (中范围爆炸 + 命中人体必爆 + 无限弹匣)",
+                    Label = "医疗兵 · Fedorov Avtomat 费德洛夫 (原皮100%原版给Bot，3个传说金皮切换3种形态)",
                     WeaponAsset = "xpack2/gameplay/weapons/fedorovavtomat/fedorovavtomat",
-                    TargetFfdIndices = new[] { 0 },
-                    KeepBoltReload = false,
-                    MagCapacity = 999,
-                    NumMagazines = 99,
-                    ZeroOverheat = false,
-                    BulletMaterialPacked = 2482208768u,    // 20mm Becker: NeverPenetrate=True on all soldier hitboxes -> detonates directly on soldiers!
-                    ExplosionMaterialPacked = 929529856u,  // Frag Grenade: full soldier blast (1.0x), light wall/tank splash, small crater
-                    BlastDamage = 65.0f,
-                    InnerBlastRadius = 1.8f,
-                    BlastRadius = 3.5f,
-                    BlastImpulse = 550.0f,
-                    MaxOcclusionRadius = 0.5f,
-                    CameraShockwaveRadius = 0.0f,
-                    FxFileGuid = FxSmallFile,
-                    FxClassGuid = FxSmallClass
+                    Presets = new[]
+                    {
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_FedorovAvtomat_Battlepacks_Faberge_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_FEDOROVAVTOMAT_BATTLEPACKS_FABERGE_T3S1",
+                            DisplayNameZh = "克倫斯基 [無限輕爆]",
+                            DisplayNameEn = "The Kerensky [Inf Light HE]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = false,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
+                            ExplosionMaterialPacked = 929529856u,  // Frag Grenade
+                            BlastDamage = 65.0f, InnerBlastRadius = 1.8f, BlastRadius = 3.5f, BlastImpulse = 550.0f,
+                            MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
+                            FxFileGuid = FxSmallFile, FxClassGuid = FxSmallClass
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_FedorovAvtomat_Battlepacks_Y201_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_FEDOROVAVTOMAT_BATTLEPACKS_Y201_T3S1",
+                            DisplayNameZh = "默勒謝什蒂 [無限實彈]",
+                            DisplayNameEn = "Marasti [Inf Pure]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = false,
+                            HasExplosion = false
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_FedorovAvtomat_Battlepacks_Y201_T3S2",
+                            NameSid = "ID_P_SKIN_NAME_U_FEDOROVAVTOMAT_BATTLEPACKS_Y201_T3S2",
+                            DisplayNameZh = "奧伊圖茲 [重爆拆牆]",
+                            DisplayNameEn = "Oituz [Heavy Demo]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = false,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell
+                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition
+                            BlastDamage = 95.0f, InnerBlastRadius = 2.2f, BlastRadius = 5.0f, BlastImpulse = 800.0f,
+                            MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
+                            FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
+                        }
+                    }
                 },
-                new ExplosiveWeaponSpec
+                new SkinGatedWeaponSpec
                 {
-                    Label = "支援兵 · M1917 MG 勃朗宁 (小范围压制爆炸 + 命中人体必爆 + 无限弹匣 + 永不过热)",
+                    Label = "支援兵 · M1917 MG 勃朗宁 (原皮100%原版给Bot，4个传说金皮切换4种形态含单兵防空高射炮)",
                     WeaponAsset = "xpack3/gameplay/weapons/browningm1917/browningm1917",
-                    TargetFfdIndices = new[] { 0 },
-                    KeepBoltReload = false,
-                    MagCapacity = 999,
-                    NumMagazines = 99,
-                    ZeroOverheat = true,
-                    BulletMaterialPacked = 2482208768u,    // 20mm Becker: NeverPenetrate=True on all soldier hitboxes -> fixes LMG passing through soldiers without detonating!
-                    ExplosionMaterialPacked = 1562738688u, // 20mm Mini HE: full soldier blast (1.0x), light cover demo, clean rapid-fire FX
-                    BlastDamage = 45.0f,
-                    InnerBlastRadius = 1.2f,
-                    BlastRadius = 2.5f,
-                    BlastImpulse = 350.0f,
-                    MaxOcclusionRadius = 0.5f,
-                    CameraShockwaveRadius = 0.0f,
-                    FxFileGuid = FxMiniFile,
-                    FxClassGuid = FxMiniClass
+                    Presets = new[]
+                    {
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_BrowningM1917_Battlepacks_MQT_PP",
+                            NameSid = "ID_P_SKIN_NAME_U_BROWNINGM1917_BATTLEPACKS_MQT_PP",
+                            DisplayNameZh = "逐步升級 [無限輕爆]",
+                            DisplayNameEn = "An Escalation [Inf Light HE]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
+                            ExplosionMaterialPacked = 1562738688u, // 20mm Mini HE
+                            BlastDamage = 45.0f, InnerBlastRadius = 1.2f, BlastRadius = 2.5f, BlastImpulse = 350.0f,
+                            MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
+                            FxFileGuid = FxMiniFile, FxClassGuid = FxMiniClass
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_BrowningM1917_Battlepacks_MQT_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_BROWNINGM1917_BATTLEPACKS_MQT_T3S1",
+                            DisplayNameZh = "山米 [無限實彈]",
+                            DisplayNameEn = "The Sammie [Inf Pure]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
+                            HasExplosion = false
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_BrowningM1917_Battlepacks_Y201_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_BROWNINGM1917_BATTLEPACKS_Y201_T3S1",
+                            DisplayNameZh = "阿莫斯‧懷德 [重爆拆牆]",
+                            DisplayNameEn = "Amos Wilder [Heavy Demo]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell
+                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition
+                            BlastDamage = 95.0f, InnerBlastRadius = 2.2f, BlastRadius = 5.0f, BlastImpulse = 800.0f,
+                            MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
+                            FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_BrowningM1917_Battlepacks_Y201_T3S2",
+                            NameSid = "ID_P_SKIN_NAME_U_BROWNINGM1917_BATTLEPACKS_Y201_T3S2",
+                            DisplayNameZh = "集合點 [防空高射]",
+                            DisplayNameEn = "Rendezvous [AA Flak]",
+                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 1125220352u,    // AA Rocket Bullet (NeverPenetrate=True on soldiers)
+                            ExplosionMaterialPacked = 958496768u,  // AA Flak (high anti-air multiplier, 0.1x vs soldier)
+                            BlastDamage = 200.0f, InnerBlastRadius = 6.0f, BlastRadius = 10.0f, BlastImpulse = 250.0f,
+                            MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
+                            FxFileGuid = FxAaFlakFile, FxClassGuid = FxAaFlakClass,
+                            HasVehicleDetonation = true,
+                            VehicleDetonationRadius = 3.5f,
+                            VehicleDetonationActivationDelay = 0.025f, // ~20.5m safety at 820m/s
+                            DetonateOnTimeout = true,
+                            TimeToLiveOverride = 1.5f                  // ~1230m max sky flak burst
+                        }
+                    }
                 },
-                new ExplosiveWeaponSpec
+                new SkinGatedWeaponSpec
                 {
-                    Label = "侦察兵 · Martini-Henry 马提尼-亨利 (穿甲拆墙弹坑重爆 + 无下坠直线指哪打哪 + 保留单发拉栓)",
+                    Label = "侦察兵 · Martini-Henry 马提尼-亨利 (原皮100%原版给Bot，3个传说金皮全零下坠指哪打哪)",
                     WeaponAsset = "gameplay/weapons/singleaction/martinihenry/martinihenry",
-                    TargetFfdIndices = new[] { 0 },
-                    KeepBoltReload = true,
-                    MagCapacity = 1,
-                    NumMagazines = 200,
-                    ZeroOverheat = false,
-                    LaserHitscan = true,
-                    HitscanSpeed = 3500.0f,
-                    GunSwayAsset = "gameplay/weapons/singleaction/martinihenry/martinihenry_gunsway",
-                    BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (A7V/FieldGun/BL9): NeverPenetrate=True on soldiers + Tank AP 1.0~1.5x + Concrete wall 4.44x DEMO
-                    ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition: Tank 2.5x + Walls 5.0x + Medium deep crater (DDT_MediumBlast_01) + Medium debris FX
-                    DirectDamageOverride = 150.0f,
-                    ImpactImpulseOverride = 2500.0f,
-                    BlastDamage = 130.0f,
-                    InnerBlastRadius = 3.0f,
-                    BlastRadius = 6.5f,
-                    BlastImpulse = 1200.0f,
-                    MaxOcclusionRadius = 1.5f,
-                    CameraShockwaveRadius = 2.0f,
-                    FxFileGuid = FxAtFile,
-                    FxClassGuid = FxAtClass
+                    Presets = new[]
+                    {
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_MartiniHenry_Battlepacks_Royal_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_MARTINIHENRY_BATTLEPACKS_ROYAL_T3S1",
+                            DisplayNameZh = "馬索科 [穿甲拆牆]",
+                            DisplayNameEn = "The Massoko [AP Demo]",
+                            KeepBoltReload = true, MagCapacity = 1, NumMagazines = 200,
+                            LaserHitscan = true, HitscanSpeed = 3500.0f,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (Tank 1.0~1.5x, Concrete Wall 4.44x)
+                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition (Tank 2.5x, Walls 5.0x, Medium Crater)
+                            DirectDamageOverride = 150.0f, ImpactImpulseOverride = 2500.0f,
+                            BlastDamage = 130.0f, InnerBlastRadius = 3.0f, BlastRadius = 6.5f, BlastImpulse = 1200.0f,
+                            MaxOcclusionRadius = 1.5f, CameraShockwaveRadius = 2.0f,
+                            FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_MartiniHenry_Battlepacks_Night_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_MARTINIHENRY_BATTLEPACKS_NIGHT_T3S1",
+                            DisplayNameZh = "燃燒彈 [234mm攻城]",
+                            DisplayNameEn = "The Flaming Bullet [234mm Siege]",
+                            KeepBoltReload = true, MagCapacity = 1, NumMagazines = 200,
+                            LaserHitscan = true, HitscanSpeed = 3500.0f,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell
+                            ExplosionMaterialPacked = 946503680u,  // 234mm BL 9.2" / Armored Train XL Crater + 4x Tank + 10x Wall Collapse!
+                            DirectDamageOverride = 180.0f, ImpactImpulseOverride = 5000.0f,
+                            BlastDamage = 160.0f, InnerBlastRadius = 4.5f, BlastRadius = 10.0f, BlastImpulse = 2500.0f,
+                            MaxOcclusionRadius = 2.0f, CameraShockwaveRadius = 2.5f,
+                            FxFileGuid = FxDynamiteFile, FxClassGuid = FxDynamiteClass
+                        },
+                        new SkinPresetSpec
+                        {
+                            SkinUnlockName = "U_MartiniHenry_Battlepacks_Hunter_T3S1",
+                            NameSid = "ID_P_SKIN_NAME_U_MARTINIHENRY_BATTLEPACKS_HUNTER_T3S1",
+                            DisplayNameZh = "獵犬 [防空近炸]",
+                            DisplayNameEn = "The Bloodhound [AA Flak]",
+                            KeepBoltReload = true, MagCapacity = 1, NumMagazines = 200,
+                            LaserHitscan = true, HitscanSpeed = 3500.0f,
+                            HasExplosion = true,
+                            BulletMaterialPacked = 1125220352u,    // AA Rocket Bullet (NeverPenetrate=True on soldiers)
+                            ExplosionMaterialPacked = 958496768u,  // AA Flak (huge AA damage vs planes/airships, 0.1x vs soldier -> 50 blast + 75 direct)
+                            DirectDamageOverride = 150.0f, ImpactImpulseOverride = 1200.0f,
+                            BlastDamage = 500.0f, InnerBlastRadius = 10.0f, BlastRadius = 15.0f, BlastImpulse = 400.0f,
+                            MaxOcclusionRadius = 2.0f, CameraShockwaveRadius = 1.0f,
+                            FxFileGuid = FxAaFlakFile, FxClassGuid = FxAaFlakClass,
+                            HasVehicleDetonation = true,
+                            VehicleDetonationRadius = 4.5f,
+                            VehicleDetonationActivationDelay = 0.008f, // ~28m safety at 3500m/s
+                            DetonateOnTimeout = false
+                        }
+                    }
                 }
             };
 
+            Type wfdModType = TypeLibrary.GetType("WeaponFiringDataModifier");
+            Type dispModType = TypeLibrary.GetType("WeaponDispersionModifier");
+
             var modified = new List<ModEntry>();
-            foreach (ExplosiveWeaponSpec spec in specs)
+            var zhRenames = new Dictionary<string, string>();
+            var enRenames = new Dictionary<string, string>();
+
+            foreach (SkinGatedWeaponSpec wSpec in weaponSpecs)
             {
-                EbxAssetEntry entry = am.GetEbxEntry(spec.WeaponAsset);
+                EbxAssetEntry entry = am.GetEbxEntry(wSpec.WeaponAsset);
                 if (entry == null)
-                    throw new InvalidOperationException("找不到武器资产: " + spec.WeaponAsset);
+                    throw new InvalidOperationException("找不到武器资产: " + wSpec.WeaponAsset);
 
                 EbxAsset weaponAsset = am.GetEbx(entry);
-                var ffds = weaponAsset.Objects.Where(o => o.GetType().Name == "FiringFunctionData").ToList();
+                object swd = weaponAsset.Objects.First(o => o.GetType().Name == "SoldierWeaponData");
 
-                foreach (int ffdIdx in spec.TargetFfdIndices)
+                // Grab the EXACT vanilla MP base WeaponFiringData (left 100% untouched for NoSkin / Bots!)
+                PointerRef baseWfPr = (PointerRef)GetProp(swd, "WeaponFiring");
+                if (baseWfPr.Type != PointerRefType.Internal || baseWfPr.Internal == null)
+                    throw new InvalidOperationException("武器基础 WeaponFiring 不是 Internal 对象: " + wSpec.WeaponAsset);
+                object baseWfd = baseWfPr.Internal;
+
+                // Grab template WeaponShotModifier / WeaponZeroingModifier if this weapon uses LaserHitscan presets (e.g. Martini-Henry Sniper override)
+                object templateShotMod = weaponAsset.Objects.FirstOrDefault(o => o.GetType().Name == "WeaponShotModifier");
+                object templateZeroMod = weaponAsset.Objects.FirstOrDefault(o => o.GetType().Name == "WeaponZeroingModifier");
+
+                IList weaponModList = (IList)GetProp(swd, "WeaponModifierData");
+                Console.WriteLine("  [+] " + wSpec.Label);
+
+                foreach (SkinPresetSpec preset in wSpec.Presets)
                 {
-                    if (ffdIdx >= ffds.Count)
-                        continue;
+                    if (!skinUnlockGuids.ContainsKey(preset.SkinUnlockName))
+                        throw new InvalidOperationException("找不到皮肤 UnlockAsset: " + preset.SkinUnlockName);
+                    Guid skinGuid = skinUnlockGuids[preset.SkinUnlockName];
 
-                    object ffd = ffds[ffdIdx];
-                    object ammo = GetProp(ffd, "Ammo");
-                    if (spec.KeepBoltReload)
+                    object targetSkinModData = null;
+                    foreach (object wmd in weaponModList)
                     {
-                        SetProp(ammo, "NumberOfMagazines", spec.NumMagazines);
+                        if ((Guid)GetProp(wmd, "UnlockAssetGuid") == skinGuid)
+                        {
+                            targetSkinModData = wmd;
+                            break;
+                        }
+                    }
+                    if (targetSkinModData == null)
+                        throw new InvalidOperationException("在 " + wSpec.WeaponAsset + " 中未找到皮肤 Modifier 条目: " + preset.SkinUnlockName + " (" + skinGuid + ")");
+
+                    // Clone vanilla WeaponFiringData (and its PrimaryFire FiringFunctionData) exclusively for this skin!
+                    object clonedWfd = CloneEbxObjectIntoAsset(baseWfd, weaponAsset, exportObject: false);
+                    PointerRef pfPr = (PointerRef)GetProp(clonedWfd, "PrimaryFire");
+                    if (pfPr.Type != PointerRefType.Internal || pfPr.Internal == null)
+                        throw new InvalidOperationException("克隆后的 WeaponFiringData 缺少 PrimaryFire: " + preset.SkinUnlockName);
+                    object ffd = pfPr.Internal;
+
+                    // Configure Ammo & OverHeat
+                    object ammo = GetProp(ffd, "Ammo");
+                    if (preset.KeepBoltReload)
+                    {
+                        SetProp(ammo, "NumberOfMagazines", preset.NumMagazines);
                     }
                     else
                     {
-                        SetProp(ammo, "MagazineCapacity", spec.MagCapacity);
-                        SetProp(ammo, "NumberOfMagazines", spec.NumMagazines);
+                        SetProp(ammo, "MagazineCapacity", preset.MagCapacity);
+                        SetProp(ammo, "NumberOfMagazines", preset.NumMagazines);
                         SetProp(ammo, "AutoReplenishMagazine", true);
                         SetProp(ammo, "AutoReplenishDelay", 1.0f);
                     }
 
-                    if (spec.ZeroOverheat)
+                    if (preset.ZeroOverheat)
                     {
                         object overheat = GetProp(ffd, "OverHeat");
                         SetProp(overheat, "HeatPerBullet", 0.0f);
                     }
 
                     object shot = GetProp(ffd, "Shot");
-                    PointerRef origPd = (PointerRef)GetProp(shot, "ProjectileData");
-                    if (origPd.Type != PointerRefType.External || !bulletByGuid.ContainsKey(origPd.External.FileGuid))
-                        throw new InvalidOperationException("无法定位武器原始子弹: " + spec.WeaponAsset + " FFD[" + ffdIdx + "]");
 
-                    EbxAsset origBulletAsset = am.GetEbx(bulletByGuid[origPd.External.FileGuid]);
-                    object origBullet = origBulletAsset.Objects.First(o => o.GetType().Name == "BulletEntityData");
-
-                    // Clone vanilla BulletEntityData into this weapon only (exported with deterministic GUID like vanilla BF1)
-                    object clonedBullet = CloneEbxObjectIntoAsset(origBullet, weaponAsset, exportObject: true);
-                    object explosion = CreateExplosiveEntity(weaponAsset, spec);
-                    SetProp(clonedBullet, "Explosion", new PointerRef(explosion));
-                    SetProp(clonedBullet, "TimeToArmExplosion", 0.0f);
-
-                    if (spec.BulletMaterialPacked != 0u)
+                    // Clone BulletEntityData ONLY if preset modifies explosion, bullet material, hitscan, or AA proximity
+                    if (preset.HasExplosion || preset.LaserHitscan || preset.HasVehicleDetonation)
                     {
-                        object bMat = GetProp(clonedBullet, "MaterialPair");
-                        SetProp(bMat, "Packed", spec.BulletMaterialPacked);
-                        SetProp(clonedBullet, "MaterialPair", bMat);
-                    }
+                        PointerRef origPd = (PointerRef)GetProp(shot, "ProjectileData");
+                        if (origPd.Type != PointerRefType.External || !bulletByGuid.ContainsKey(origPd.External.FileGuid))
+                            throw new InvalidOperationException("无法定位武器原始子弹: " + wSpec.WeaponAsset + " -> " + preset.SkinUnlockName);
 
-                    if (spec.DirectDamageOverride > 0.0f)
-                    {
-                        SetProp(clonedBullet, "StartDamage", spec.DirectDamageOverride);
-                        SetProp(clonedBullet, "EndDamage", spec.DirectDamageOverride);
-                        PointerRef curveRef = (PointerRef)GetProp(clonedBullet, "DamageCurve");
-                        if (curveRef.Type == PointerRefType.Internal && curveRef.Internal != null)
+                        EbxAsset origBulletAsset = am.GetEbx(bulletByGuid[origPd.External.FileGuid]);
+                        object origBullet = origBulletAsset.Objects.First(o => o.GetType().Name == "BulletEntityData");
+                        object clonedBullet = CloneEbxObjectIntoAsset(origBullet, weaponAsset, exportObject: true);
+
+                        if (preset.HasExplosion)
                         {
-                            IList pts = GetProp(curveRef.Internal, "Points") as IList;
-                            if (pts != null)
+                            object explosion = CreateExplosiveEntity(weaponAsset, preset);
+                            SetProp(clonedBullet, "Explosion", new PointerRef(explosion));
+                            SetProp(clonedBullet, "TimeToArmExplosion", 0.0f);
+
+                            Type hitReactType = GetPropInfo(clonedBullet.GetType(), "HitReactionWeaponType").PropertyType;
+                            SetProp(clonedBullet, "HitReactionWeaponType", Enum.Parse(hitReactType, "AntHitReactionWeaponType_Explosion"));
+                        }
+
+                        if (preset.BulletMaterialPacked != 0u)
+                        {
+                            object bMat = GetProp(clonedBullet, "MaterialPair");
+                            SetProp(bMat, "Packed", preset.BulletMaterialPacked);
+                            SetProp(clonedBullet, "MaterialPair", bMat);
+                        }
+
+                        if (preset.DirectDamageOverride > 0.0f)
+                        {
+                            SetProp(clonedBullet, "StartDamage", preset.DirectDamageOverride);
+                            SetProp(clonedBullet, "EndDamage", preset.DirectDamageOverride);
+                            PointerRef curveRef = (PointerRef)GetProp(clonedBullet, "DamageCurve");
+                            if (curveRef.Type == PointerRefType.Internal && curveRef.Internal != null)
                             {
-                                for (int pi = 0; pi < pts.Count; pi++)
+                                IList pts = GetProp(curveRef.Internal, "Points") as IList;
+                                if (pts != null)
                                 {
-                                    object pt = pts[pi];
-                                    SetProp(pt, "Y", spec.DirectDamageOverride);
-                                    SetProp(pt, "K", 0.0f);
-                                    pts[pi] = pt;
+                                    for (int pi = 0; pi < pts.Count; pi++)
+                                    {
+                                        object pt = pts[pi];
+                                        SetProp(pt, "Y", preset.DirectDamageOverride);
+                                        SetProp(pt, "K", 0.0f);
+                                        pts[pi] = pt;
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (spec.ImpactImpulseOverride > 0.0f)
-                    {
-                        SetProp(clonedBullet, "ImpactImpulse", spec.ImpactImpulseOverride);
-                    }
-
-                    Type hitReactType = GetPropInfo(clonedBullet.GetType(), "HitReactionWeaponType").PropertyType;
-                    SetProp(clonedBullet, "HitReactionWeaponType", Enum.Parse(hitReactType, "AntHitReactionWeaponType_Explosion"));
-
-                    if (spec.LaserHitscan)
-                    {
-                        // Zero gravity & drag + ultra-fast straight trajectory + exact camera-center origin
-                        SetProp(clonedBullet, "Gravity", 0.0f);
-                        SetProp(clonedBullet, "Drag", 0.0f);
-                        SetProp(clonedBullet, "InitialSpeed", spec.HitscanSpeed);
-                        SetProp(clonedBullet, "TimeToLive", 2.0f);
-                        SetProp(clonedBullet, "VisualConvergeDistance", 5.0f);
-                        SetProp(clonedBullet, "VisualConvergenceDelay", 0.0f);
-                        SetProp(clonedBullet, "VisualConvergenceDuration", 0.01f);
-
-                        SetVec3Prop(shot, "InitialSpeed", 0.0f, 0.0f, spec.HitscanSpeed);
-                        SetVec3Prop(shot, "InitialDirection", 0.0f, 0.0f, 1.0f);
-                        SetVec3Prop(shot, "CameraSpawnOffset", 0.0f, 0.0f, 0.0f);
-                        SetProp(shot, "ForceSpawnToCamera", true);
-                        SetProp(shot, "ActiveForceSpawnToCamera", true);
-
-                        object wdisp = GetProp(ffd, "WeaponDispersion");
-                        foreach (string dname in new[] { "StandDispersion", "CrouchDispersion", "ProneDispersion" })
+                        if (preset.ImpactImpulseOverride > 0.0f)
                         {
-                            object sub = GetProp(wdisp, dname);
-                            SetProp(sub, "MinAngle", 0.0f);
-                            SetProp(sub, "MaxAngle", 0.0f);
-                            SetProp(sub, "IncreasePerShot", 0.0f);
-                            SetProp(wdisp, dname, sub);
+                            SetProp(clonedBullet, "ImpactImpulse", preset.ImpactImpulseOverride);
                         }
-                        SetProp(wdisp, "JumpDispersionAngle", 0.0f);
-                        SetProp(wdisp, "ProneTransitionDispersionAngle", 0.0f);
-                        SetProp(wdisp, "MoveDispersionAngle", 0.0f);
-                        SetProp(wdisp, "MoveZoomedDispersionAngle", 0.0f);
-                        SetProp(ffd, "WeaponDispersion", wdisp);
-                    }
 
-                    SetProp(shot, "ProjectileData", new PointerRef(clonedBullet));
-                    SetProp(ffd, "Shot", shot);
-                }
-
-                if (spec.LaserHitscan)
-                {
-                    // Also patch variant WeaponShotModifiers (e.g. Martini-Henry Sniper side-scope offset & 440m/s override)
-                    int shotModCount = 0;
-                    foreach (object sm in weaponAsset.Objects.Where(o => o.GetType().Name == "WeaponShotModifier"))
-                    {
-                        SetVec3Prop(sm, "InitialSpeed", 0.0f, 0.0f, spec.HitscanSpeed);
-                        SetVec3Prop(sm, "InitialDirection", 0.0f, 0.0f, 1.0f);
-                        SetVec3Prop(sm, "CameraSpawnOffset", 0.0f, 0.0f, 0.0f);
-                        shotModCount++;
-                    }
-
-                    // Flatten all WeaponZeroingModifier modes so switching zeroing distance (V key) never tilts shots upward/sideways
-                    int zeroModCount = 0;
-                    foreach (object zm in weaponAsset.Objects.Where(o => o.GetType().Name == "WeaponZeroingModifier"))
-                    {
-                        IList modes = GetProp(zm, "Modes") as IList;
-                        if (modes != null)
+                        if (preset.HasVehicleDetonation)
                         {
-                            for (int i = 0; i < modes.Count; i++)
+                            SetProp(clonedBullet, "HasVehicleDetonation", true);
+                            SetProp(clonedBullet, "VehicleDetonationRadius", preset.VehicleDetonationRadius);
+                            SetProp(clonedBullet, "VehicleDetonationActivationDelay", preset.VehicleDetonationActivationDelay);
+                            SetProp(clonedBullet, "VehicleDetonationUsesFriendlyFireRules", true);
+                            SetProp(clonedBullet, "DetonateOnTimeout", preset.DetonateOnTimeout);
+                            if (preset.TimeToLiveOverride > 0.0f)
+                                SetProp(clonedBullet, "TimeToLive", preset.TimeToLiveOverride);
+                        }
+
+                        if (preset.LaserHitscan)
+                        {
+                            SetProp(clonedBullet, "Gravity", 0.0f);
+                            SetProp(clonedBullet, "Drag", 0.0f);
+                            SetProp(clonedBullet, "InitialSpeed", preset.HitscanSpeed);
+                            if (preset.TimeToLiveOverride <= 0.0f)
+                                SetProp(clonedBullet, "TimeToLive", 2.0f);
+                            SetProp(clonedBullet, "VisualConvergeDistance", 5.0f);
+                            SetProp(clonedBullet, "VisualConvergenceDelay", 0.0f);
+                            SetProp(clonedBullet, "VisualConvergenceDuration", 0.01f);
+
+                            SetVec3Prop(shot, "InitialSpeed", 0.0f, 0.0f, preset.HitscanSpeed);
+                            SetVec3Prop(shot, "InitialDirection", 0.0f, 0.0f, 1.0f);
+                            SetVec3Prop(shot, "CameraSpawnOffset", 0.0f, 0.0f, 0.0f);
+                            SetProp(shot, "ForceSpawnToCamera", true);
+                            SetProp(shot, "ActiveForceSpawnToCamera", true);
+
+                            object wdisp = GetProp(ffd, "WeaponDispersion");
+                            foreach (string dname in new[] { "StandDispersion", "CrouchDispersion", "ProneDispersion" })
                             {
-                                object mode = modes[i];
-                                SetProp(mode, "Pitch", 0.0f);
-                                SetProp(mode, "Yaw", 0.0f);
-                                modes[i] = mode;
+                                object sub = GetProp(wdisp, dname);
+                                SetProp(sub, "MinAngle", 0.0f);
+                                SetProp(sub, "MaxAngle", 0.0f);
+                                SetProp(sub, "IncreasePerShot", 0.0f);
+                                SetProp(wdisp, dname, sub);
                             }
-                            zeroModCount++;
+                            SetProp(wdisp, "JumpDispersionAngle", 0.0f);
+                            SetProp(wdisp, "ProneTransitionDispersionAngle", 0.0f);
+                            SetProp(wdisp, "MoveDispersionAngle", 0.0f);
+                            SetProp(wdisp, "MoveZoomedDispersionAngle", 0.0f);
+                            SetProp(ffd, "WeaponDispersion", wdisp);
                         }
+
+                        SetProp(shot, "ProjectileData", new PointerRef(clonedBullet));
+                        SetProp(ffd, "Shot", shot);
                     }
 
-                    Console.WriteLine("    -> 无弹道/无下坠校准: v0=" + spec.HitscanSpeed + "m/s, Gravity=0, Drag=0, CameraSpawnOffset=(0,0,0), ShotMod=" + shotModCount + ", ZeroingMod=" + zeroModCount);
+                    // Attach WeaponFiringDataModifier directly onto this Skin's Modifiers list (keeping its WeaponObjectVariationModifier!)
+                    IList skinModList = (IList)GetProp(targetSkinModData, "Modifiers");
+                    object wfdMod = Activator.CreateInstance(wfdModType);
+                    AssignGuid(wfdMod, weaponAsset, exportObject: false);
+                    SetProp(wfdMod, "ApplyOrder", -1);
+                    SetProp(wfdMod, "WeaponFiring", new PointerRef(clonedWfd));
+                    weaponAsset.AddObject(wfdMod);
+                    skinModList.Add(new PointerRef(wfdMod));
 
-                    if (!string.IsNullOrEmpty(spec.GunSwayAsset))
+                    // For LaserHitscan skins (Martini-Henry), also attach Skin-level WeaponShotModifier, WeaponZeroingModifier, and WeaponDispersionModifier
+                    // so Sniper variant's Mod[6] (440m/s & zeroing pitch) is overridden ONLY when this skin is equipped!
+                    if (preset.LaserHitscan)
                     {
-                        EbxAssetEntry swayEntry = am.GetEbxEntry(spec.GunSwayAsset);
-                        if (swayEntry == null)
-                            throw new InvalidOperationException("找不到 GunSway 资产: " + spec.GunSwayAsset);
-                        EbxAsset swayAsset = am.GetEbx(swayEntry);
-                        ZeroGunSwayDispersion(swayAsset);
-                        modified.Add(new ModEntry { AssetName = spec.GunSwayAsset, Asset = swayAsset });
-                        Console.WriteLine("    -> 零散布精准校准: " + spec.GunSwayAsset + " (腰射/开镜/移动/跳跃/压制全姿态 Min=Max=0°)");
+                        if (templateShotMod != null)
+                        {
+                            object skinShotMod = CloneEbxObjectIntoAsset(templateShotMod, weaponAsset, exportObject: false);
+                            SetProp(skinShotMod, "ApplyOrder", -1);
+                            SetVec3Prop(skinShotMod, "InitialSpeed", 0.0f, 0.0f, preset.HitscanSpeed);
+                            SetVec3Prop(skinShotMod, "InitialDirection", 0.0f, 0.0f, 1.0f);
+                            SetVec3Prop(skinShotMod, "InitialPosition", 0.0f, 0.0f, 0.0f);
+                            SetVec3Prop(skinShotMod, "CameraSpawnOffset", 0.0f, 0.0f, 0.0f);
+                            SetProp(skinShotMod, "NumberOfBulletsPerShell", -1);
+                            skinModList.Add(new PointerRef(skinShotMod));
+                        }
+                        if (templateZeroMod != null)
+                        {
+                            object skinZeroMod = CloneEbxObjectIntoAsset(templateZeroMod, weaponAsset, exportObject: false);
+                            SetProp(skinZeroMod, "ApplyOrder", -1);
+                            IList modes = GetProp(skinZeroMod, "Modes") as IList;
+                            if (modes != null)
+                            {
+                                for (int mi = 0; mi < modes.Count; mi++)
+                                {
+                                    object mode = modes[mi];
+                                    SetProp(mode, "Pitch", 0.0f);
+                                    SetProp(mode, "Yaw", 0.0f);
+                                    modes[mi] = mode;
+                                }
+                            }
+                            skinModList.Add(new PointerRef(skinZeroMod));
+                        }
+                        object skinDispMod = Activator.CreateInstance(dispModType);
+                        AssignGuid(skinDispMod, weaponAsset, exportObject: false);
+                        SetProp(skinDispMod, "ApplyOrder", -1);
+                        SetProp(skinDispMod, "HorizontalModifier", 0.0f);
+                        SetProp(skinDispMod, "VerticalModifier", 0.0f);
+                        weaponAsset.AddObject(skinDispMod);
+                        skinModList.Add(new PointerRef(skinDispMod));
                     }
+
+                    zhRenames[preset.NameSid] = preset.DisplayNameZh;
+                    enRenames[preset.NameSid] = preset.DisplayNameEn;
+                    Console.WriteLine("      * 皮肤 " + preset.SkinUnlockName + " -> " + preset.DisplayNameZh + " / " + preset.DisplayNameEn);
                 }
 
-                modified.Add(new ModEntry { AssetName = spec.WeaponAsset, Asset = weaponAsset });
-                Console.WriteLine("  [+] " + spec.Label);
+                modified.Add(new ModEntry { AssetName = wSpec.WeaponAsset, Asset = weaponAsset });
             }
+
+            // Build FsLocalizationPlugin delta patches for both Traditional Chinese (fs_zh_loc) and English (fs_us_loc)
+            Assembly fsLocAsm = Assembly.LoadFrom(Path.Combine(frostyDir, "Plugins", "FsLocalizationPlugin.dll"));
+            var customEntries = new List<CustomModEntry>
+            {
+                BuildLocPatchEntry(am, fsLocAsm, "Localization/fs_zh_loc", zhRenames),
+                BuildLocPatchEntry(am, fsLocAsm, "Localization/fs_us_loc", enRenames)
+            };
+            Console.WriteLine("  [+] 皮肤改名本地化差异包: fs_zh_loc (" + zhRenames.Count + " 词条) + fs_us_loc (" + enRenames.Count + " 词条)");
 
             WriteFbmod(
                 outPath,
                 gameHead,
-                "4-Class Explosive Arsenal (SMG08/Fedorov/M1917 On-Body HE + Martini Hitscan AP Demolition)",
+                "4-Class Multi-Preset Skin Arsenal (Bot-Safe + Renamed Skins)",
                 "NieRMHY",
                 "Gameplay",
-                "1.2",
-                "One explosive-ammo weapon per class: Assault SMG 08/18, Medic Fedorov Avtomat, Support M1917 MG (20mm NeverPenetrate soldier-impact HE + infinite mag + no overheat), Scout Martini-Henry (heavy AP/demolition/crater blast, zero-drop 3500m/s laser hitscan & zero spread for Infantry/Sniper, authentic bolt-action reload preserved).",
+                "2.0",
+                "Skin-gated multi-preset arsenal for SMG 08/18, Fedorov Avtomat, M1917 MG, and Martini-Henry. Default NoSkin stays 100% vanilla so Bots get zero mod buffs. Equip renamed Legendary skins in-game to switch between Light HE, Pure Infinite Ball, Heavy AP Demolition, 234mm Siege Crater, and AA Proximity Flak presets (Traditional Chinese & English skin names included).",
                 "https://github.com/NieRMHY/BF1-MODS",
-                modified);
+                modified,
+                customEntries);
+
+            return customEntries;
         }
 
         private static void BuildVehiclesUnlimitedMod(AssetManager am, uint gameHead, string outPath)
@@ -1184,7 +1532,7 @@ namespace Bf1ModBuilder
             }
         }
 
-        private static object CreateExplosiveEntity(EbxAsset targetAsset, ExplosiveWeaponSpec spec)
+        private static object CreateExplosiveEntity(EbxAsset targetAsset, SkinPresetSpec spec)
         {
             Type expType = TypeLibrary.GetType("VeniceExplosionEntityData");
             object exp = Activator.CreateInstance(expType);
@@ -1336,10 +1684,12 @@ namespace Bf1ModBuilder
             string version,
             string description,
             string link,
-            List<ModEntry> ebxEntries)
+            List<ModEntry> ebxEntries,
+            List<CustomModEntry> customEntries = null)
         {
             var dataBlobs = new List<byte[]>();
-            var ebxMeta = new List<Tuple<string, int, Sha1, long>>();
+            // Tuple: name, resourceIndex, sha1, uncompressedSize, handlerHash
+            var resMeta = new List<Tuple<string, int, Sha1, long, int>>();
 
             foreach (ModEntry entry in ebxEntries)
             {
@@ -1356,7 +1706,19 @@ namespace Bf1ModBuilder
                 Sha1 sha1 = Utils.GenerateSha1(compressed);
                 int idx = dataBlobs.Count;
                 dataBlobs.Add(compressed);
-                ebxMeta.Add(Tuple.Create(entry.AssetName.ToLowerInvariant(), idx, sha1, (long)rawEbx.Length));
+                resMeta.Add(Tuple.Create(entry.AssetName.ToLowerInvariant(), idx, sha1, (long)rawEbx.Length, 0));
+            }
+
+            if (customEntries != null)
+            {
+                foreach (CustomModEntry ce in customEntries)
+                {
+                    // Custom handler resources (e.g. FsLocalizationResource) store raw ModifiedResource.Save() bytes uncompressed
+                    Sha1 sha1 = Utils.GenerateSha1(ce.Data);
+                    int idx = dataBlobs.Count;
+                    dataBlobs.Add(ce.Data);
+                    resMeta.Add(Tuple.Create(ce.AssetName.ToLowerInvariant(), idx, sha1, (long)ce.Data.Length, ce.HandlerHash));
+                }
             }
 
             using (FileStream fs = new FileStream(outPath, FileMode.Create, FileAccess.Write))
@@ -1378,8 +1740,8 @@ namespace Bf1ModBuilder
                 w.WriteNullTerminatedString(description);
                 w.WriteNullTerminatedString(link);
 
-                // 5 empty embedded slots (Icon + Screenshot0..3) + N EBX resources
-                w.Write(5 + ebxMeta.Count);
+                // 5 empty embedded slots (Icon + Screenshot0..3) + N EBX/Custom resources
+                w.Write(5 + resMeta.Count);
                 foreach (string emb in new[] { "Icon", "Screenshot0", "Screenshot1", "Screenshot2", "Screenshot3" })
                 {
                     w.Write((byte)ModResourceType.Embedded);
@@ -1388,7 +1750,7 @@ namespace Bf1ModBuilder
                     w.Write(0); // addedBundles count
                 }
 
-                foreach (var meta in ebxMeta)
+                foreach (var meta in resMeta)
                 {
                     w.Write((byte)ModResourceType.Ebx);
                     w.Write(meta.Item2);                 // resourceIndex
@@ -1396,7 +1758,7 @@ namespace Bf1ModBuilder
                     w.Write(meta.Item3);                 // sha1
                     w.Write(meta.Item4);                 // uncompressed size
                     w.Write((byte)0);                    // flags
-                    w.Write(0);                          // handlerHash
+                    w.Write(meta.Item5);                 // handlerHash
                     w.WriteNullTerminatedString("");     // userData
                     w.Write(0);                          // addedBundles count
                 }
@@ -1423,14 +1785,72 @@ namespace Bf1ModBuilder
             Console.WriteLine("  [SAVED] " + outPath + " (" + new FileInfo(outPath).Length + " bytes)");
         }
 
-        private static void VerifyFbmod(string modPath)
+        private static void VerifyFbmod(string modPath, AssetManager am, string frostyDir, List<CustomModEntry> customEntries)
         {
             FrostyMod mod = new FrostyMod(modPath);
             int ebxCount = 0;
+            int customCount = 0;
+            int fsLocHandlerHash = Frosty.Hash.Fnv1.HashString("fsuitextdatabase");
+
             foreach (BaseModResource res in mod.Resources)
             {
                 if (res.Type == ModResourceType.Ebx && res.ResourceIndex >= 0)
                 {
+                    if (res.HasHandler)
+                    {
+                        if (res.Handler != fsLocHandlerHash)
+                            throw new InvalidDataException("未知 CustomHandler 哈希: " + res.Name + " handler=0x" + res.Handler.ToString("X8"));
+
+                        byte[] rawMod = mod.GetResourceData(res);
+                        Assembly fsLocAsm = Assembly.LoadFrom(Path.Combine(frostyDir, "Plugins", "FsLocalizationPlugin.dll"));
+                        Type handlerType = fsLocAsm.GetType("FsLocalizationPlugin.FsLocalizationCustomActionHandler");
+                        object handler = Activator.CreateInstance(handlerType);
+                        object loadedMod = handlerType.GetMethod("Load").Invoke(handler, new object[] { null, rawMod });
+
+                        // Live end-to-end test: apply ModifyHistogram + ModifyChunk on real game chunks and decode every renamed skin!
+                        EbxAsset locEbx = am.GetEbx(am.GetEbxEntry(res.Name));
+                        Guid bc = (Guid)GetProp(locEbx.RootObject, "BinaryChunk");
+                        Guid hc = (Guid)GetProp(locEbx.RootObject, "HistogramChunk");
+                        byte[] origBin, origHist;
+                        using (Stream s = am.GetChunk(am.GetChunkEntry(bc))) using (MemoryStream ms = new MemoryStream()) { s.CopyTo(ms); origBin = ms.ToArray(); }
+                        using (Stream s = am.GetChunk(am.GetChunkEntry(hc))) using (MemoryStream ms = new MemoryStream()) { s.CopyTo(ms); origHist = ms.ToArray(); }
+
+                        object histVals = handlerType.GetMethod("ModifyHistogram", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(handler, new object[] { origHist, loadedMod });
+                        byte[] newBin = (byte[])handlerType.GetMethod("ModifyChunk", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(handler, new object[] { origBin, loadedMod, histVals });
+
+                        List<ushort> histTable = ReadLocHistogram(am, res.Name);
+                        var decoded = new Dictionary<uint, string>();
+                        using (NativeReader br = new NativeReader(new MemoryStream(newBin)))
+                        {
+                            br.ReadUInt(); br.ReadUInt(); uint cnt = br.ReadUInt(); uint doff = br.ReadUInt(); uint soff = br.ReadUInt();
+                            br.Position = doff + 8;
+                            var ids = new uint[cnt]; var offs = new uint[cnt];
+                            for (int i = 0; i < cnt; i++) { ids[i] = br.ReadUInt(); offs[i] = br.ReadUInt(); }
+                            var expectedEntry = customEntries != null ? customEntries.FirstOrDefault(c => c.AssetName.Equals(res.Name, StringComparison.OrdinalIgnoreCase)) : null;
+                            if (expectedEntry != null && expectedEntry.ExpectedLocStrings != null)
+                            {
+                                var idToOff = new Dictionary<uint, uint>();
+                                for (int i = 0; i < cnt; i++) idToOff[ids[i]] = offs[i];
+                                foreach (var kv in expectedEntry.ExpectedLocStrings)
+                                {
+                                    if (!idToOff.ContainsKey(kv.Key))
+                                        throw new InvalidDataException("修改后本地化 Chunk 缺失词条 0x" + kv.Key.ToString("X8") + " in " + res.Name);
+                                    br.Position = soff + 8 + idToOff[kv.Key];
+                                    var rawStr = new List<byte>();
+                                    while (true) { byte b = br.ReadByte(); if (b == 0) break; rawStr.Add(b); }
+                                    string actual = DecodeLocBytes(rawStr.ToArray(), histTable);
+                                    if (actual != kv.Value)
+                                        throw new InvalidDataException("本地化回环校验不一致 (" + res.Name + " 0x" + kv.Key.ToString("X8") + "): 期望 '" + kv.Value + "' 实际 '" + actual + "'");
+                                    decoded[kv.Key] = actual;
+                                }
+                            }
+                        }
+
+                        Console.WriteLine("  [VERIFY LOC OK] " + res.Name + " -> handler=FsLocalization, chunk " + origBin.Length + "->" + newBin.Length + " bytes, verified=" + decoded.Count + " strings (100% lossless)");
+                        customCount++;
+                        continue;
+                    }
+
                     byte[] comp = mod.GetResourceData(res);
                     byte[] raw;
                     using (MemoryStream cms = new MemoryStream(comp))
@@ -1449,7 +1869,7 @@ namespace Bf1ModBuilder
                     ebxCount++;
                 }
             }
-            if (ebxCount == 0)
+            if (ebxCount == 0 && customCount == 0)
                 throw new InvalidDataException("未检测到任何 EBX 资源: " + modPath);
         }
 
