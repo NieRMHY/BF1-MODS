@@ -1,5 +1,6 @@
 ﻿param(
     [switch]$CheckOnly,
+    [switch]$ServerOnly,
     [ValidateSet('', 'dedicated', 'mainmenu')]
     [string]$Mode = '',
     [string]$PackName = '',
@@ -30,7 +31,7 @@ function Get-AvailablePacks([string]$game) {
         $modsJson = Join-Path $dir.FullName 'Patch\mods.json'
         if (Test-Path -LiteralPath $modsJson -PathType Leaf) {
             try {
-                $mods = @(Get-Content -LiteralPath $modsJson -Raw -Encoding UTF8 | ConvertFrom-Json)
+                $mods = @(Get-Content -LiteralPath $modsJson -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ })
                 $packs += [PSCustomObject]@{
                     Name     = $dir.Name
                     Path     = $dir.FullName
@@ -114,11 +115,11 @@ function Read-ServerLogCursor([string]$log, $cursor) {
         $end = [Array]::LastIndexOf($bytes, [byte]10) + 1
         $cursor.offset = $stream.Position - $bytes.Length + $end
         $stream.Position = [Math]::Max([long]0, [long]($cursor.offset - 64))
-        $cursor.anchor = [Text.Encoding]::ASCII.GetString($reader.ReadBytes([int]($cursor.offset - $cursor.offset + ($cursor.offset - $stream.Position))))
+        $cursor.anchor = [Text.Encoding]::ASCII.GetString($reader.ReadBytes([int]($cursor.offset - $stream.Position)))
         foreach ($line in ([Text.Encoding]::UTF8.GetString($bytes, 0, $end) -split '\r?\n')) {
             if ($line -match '^\[BF1 Server (\d+)\]\s+Server created:.*?\bUDP\s+(\d+)\b') {
                 $cursor.live = @{ Id = [int]$Matches[1]; Port = [int]$Matches[2] }
-            } elseif ($line -match '^\[BF1 Server (\d+)\]\s+(Shutdown requested|Server loop stopped)' -and $cursor.live.Id -eq [int]$Matches[1]) {
+            } elseif ($line -match '^\[BF1 Server (\d+)\]\s+(Shutdown requested|Server loop stopped)' -and $cursor.live -and $cursor.live.Id -eq [int]$Matches[1]) {
                 $cursor.live = $null
             }
         }
@@ -140,25 +141,71 @@ function Start-DedicatedPair([string]$game, [string]$dataPath) {
         $cursor.live = $null
     }
 
-    Write-Host '[1/3] 正在启动本地独立服务器 (-server)...' -ForegroundColor Cyan
-    Start-Process -FilePath $exe -WorkingDirectory $game -ArgumentList ("-server " + $argsData)
-
     $stable = 0; $serverId = 0; $port = 0
-    for ($i = 0; $i -lt 90; $i++) {
-        Start-Sleep -Seconds 1
-        Read-ServerLogCursor $log $cursor
-        $live = $cursor.live
-        if (!$live) { $stable = 0; continue }
-        $srv = Get-Bf1Procs | Where-Object { $_.ProcessId -eq $live.Id }
-        if (!$srv -or !$srv.CommandLine) { $stable = 0; continue }
-        if ($serverId -ne $live.Id -or $port -ne $live.Port) {
-            $serverId = $live.Id; $port = $live.Port; $stable = 0
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+        if ($attempt -eq 1) {
+            Write-Host '[1/3] 正在启动本地独立服务器 (-server)...' -ForegroundColor Cyan
+        } else {
+            Write-Host '[1/3] 检测到独立服引导进程提前退出，正在自动重试一次...' -ForegroundColor Yellow
+            Start-Sleep -Seconds 2
         }
-        if (++$stable -ge 4) { break }
+
+        if (Test-Path -LiteralPath $log) {
+            $cursor.offset = (Get-Item -LiteralPath $log).Length
+            Read-ServerLogCursor $log $cursor
+            $cursor.live = $null
+        }
+
+        $p1 = Start-Process -FilePath $exe -WorkingDirectory $game -ArgumentList ("-server " + $argsData) -PassThru
+        Write-Host ("      已拉起引导进程 PID={0}，通常需 12~20 秒完成初始化..." -f $p1.Id) -ForegroundColor DarkGray
+
+        $stable = 0; $serverId = 0; $port = 0
+        $seenChildPid = 0; $goneTicks = 0
+        for ($i = 0; $i -lt 75; $i++) {
+            Start-Sleep -Seconds 1
+            Read-ServerLogCursor $log $cursor
+            $procs = @(Get-Bf1Procs)
+
+            if (!$seenChildPid) {
+                $child = $procs | Where-Object { $_.ProcessId -ne $p1.Id -and $_.CommandLine -match '-Server\.OutgoingFrequency' } | Select-Object -First 1
+                if ($child) {
+                    $seenChildPid = $child.ProcessId
+                    Write-Host ("      独立服主进程已就位 PID={0}，等待地图与端口就绪..." -f $seenChildPid) -ForegroundColor DarkGray
+                }
+            }
+
+            $live = $cursor.live
+            if ($live) {
+                $goneTicks = 0
+                $srv = $procs | Where-Object { $_.ProcessId -eq $live.Id }
+                if (!$srv -or !$srv.CommandLine) { $stable = 0; continue }
+                if ($serverId -ne $live.Id -or $port -ne $live.Port) {
+                    $serverId = $live.Id; $port = $live.Port; $stable = 0
+                }
+                if (++$stable -ge 4) { break }
+            } else {
+                $stable = 0
+                if ($procs.Count -eq 0) {
+                    $goneTicks++
+                    if ($i -ge 5 -and $goneTicks -ge 3) {
+                        Write-Host '      [警告] 独立服进程已提前退出（未写入 Server created）。' -ForegroundColor Yellow
+                        break
+                    }
+                } else {
+                    $goneTicks = 0
+                }
+            }
+        }
+        if ($stable -ge 4) { break }
+        Get-Process -Name bf1_no_drm -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     }
-    if ($stable -lt 4) { throw '90 秒内未检测到独立服就绪，请检查 dedicated.log。' }
+    if ($stable -lt 4) { throw '独立服未就绪或启动提前退出，请检查 dedicated.log 及 log\dedicated-console-*.log。' }
 
     Write-Host "[2/3] 独立服就绪 (PID=$serverId, UDP=$port)，自动打开网页换图面板 http://127.0.0.1:10721/" -ForegroundColor Green
+    if ($ServerOnly) {
+        Write-Host '[ServerOnly] 已验证独立服就绪，跳过客户端启动。' -ForegroundColor Green
+        return
+    }
     try { Start-Process 'http://127.0.0.1:10721/' } catch {}
 
     Write-Host "[3/3] 正在启动游戏客户端并直连本机 127.0.0.1:$port ..." -ForegroundColor Cyan
