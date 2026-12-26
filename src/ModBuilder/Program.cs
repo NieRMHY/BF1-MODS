@@ -102,6 +102,16 @@ namespace Bf1ModBuilder
         private static readonly Guid FxAtFile  = new Guid("7a0d0432-2644-44ba-9a3c-b735427179db"); // fx/weapons/grenades/fx_grenade_at
         private static readonly Guid FxAtClass = new Guid("a48c40b7-5e0a-44d5-97f7-cc95cfab90ec");
 
+        private static PointerRef MakeExternalRef(AssetManager am, string assetName)
+        {
+            EbxAssetEntry entry = am.GetEbxEntry(assetName);
+            if (entry == null)
+                throw new InvalidOperationException("找不到外部资产: " + assetName);
+            EbxAsset a = am.GetEbx(entry);
+            AssetClassGuid ig = (AssetClassGuid)GetProp(a.RootObject, "__InstanceGuid");
+            return new PointerRef(new EbxImportReference { FileGuid = a.FileGuid, ClassGuid = ig.ExportedGuid });
+        }
+
         public static void Execute(string frostyDir, string gameDir, string outRoot)
         {
             Environment.CurrentDirectory = frostyDir;
@@ -140,13 +150,35 @@ namespace Bf1ModBuilder
             Console.WriteLine("\n[SUCCESS] 全部 .fbmod 构建并回读校验通过！");
         }
 
+        private static void SetHighAngleMortarPitchScale(object shot)
+        {
+            // Keep barrel strictly in high-angle 68..85 deg regime so cone dispersion projects as a near-circle (0.77..0.98)
+            // instead of collapsing into a flat horizontal line at 45 deg (where dR/dTheta = cos(90) = 0)!
+            IList scaleList = (IList)GetProp(shot, "InitialSpeedScaleByPitch");
+            float[] pitches = new[] { 68.0f, 76.5f, 85.0f };
+            float[] scales = new[] { 1.0f, 0.75f, 0.50f };
+            if (scaleList.Count < 3)
+                throw new InvalidOperationException("InitialSpeedScaleByPitch 长度不足 3: " + scaleList.Count);
+            for (int i = 0; i < 3; i++)
+            {
+                object item = scaleList[i];
+                SetProp(item, "Pitch", pitches[i]);
+                object vec = GetProp(item, "InitialSpeedScale");
+                SetProp(vec, "x", 1.0f);
+                SetProp(vec, "y", 1.0f);
+                SetProp(vec, "z", scales[i]);
+                SetProp(item, "InitialSpeedScale", vec);
+                scaleList[i] = item;
+            }
+        }
+
         private static void BuildAirburstMortarV2(AssetManager am, uint gameHead, string outPath)
         {
-            Console.WriteLine("\n=== 构建 Mod 1: BF1-Airburst-Frag-40-Pro.fbmod ===");
+            Console.WriteLine("\n=== 构建 Mod 1: BF1-Airburst-Frag-40-Pro.fbmod (v2.3 圆形高抛空爆 + 234mm 攻城重炮) ===");
             var modified = new List<ModEntry>();
 
-            // 1. mortar_airburst: 40 pure airburst shells, ~230m range (InitialSpeed.z=101 + Gravity=-75 -> 2.48-2.78s snappy arc matching AimArtillery 300m/scale-75 preset),
-            //    7 deg wide carpet spread, 0.25s crisp SpawnDelay, 99 ammo + 1s replenish
+            // 1. mortar_airburst: 20 pure airburst shells, high-angle 68..85 deg circular carpet (~110-140m round zone at 230m max range,
+            //    depth/width = 0.77..0.98 instead of 0.09 flat line!), v0=207.5 + g=-130 (1.59-2.96s flight), 6.5 deg spread, 0.25s SpawnDelay
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_airburst";
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
@@ -156,15 +188,16 @@ namespace Bf1ModBuilder
                 foreach (string dname in new[] { "StandDispersion", "CrouchDispersion", "ProneDispersion" })
                 {
                     object sub = GetProp(disp, dname);
-                    SetProp(sub, "MinAngle", 7.0f);
-                    SetProp(sub, "MaxAngle", 7.0f);
+                    SetProp(sub, "MinAngle", 6.5f);
+                    SetProp(sub, "MaxAngle", 6.5f);
                 }
 
                 object shot = GetProp(ffd, "Shot");
                 object initSpd = GetProp(shot, "InitialSpeed");
-                SetProp(initSpd, "z", 101.0f); // (101 * 1.3)^2 / 75 ≈ 229.9m max range, flight time ~2.48-2.78s (fits AimArtillery Index 1 = 300m / scale 75!)
-                SetProp(shot, "SpawnDelay", 0.25f); // vanilla 0.5s -> 0.25s faster tube drop response
-                SetProp(shot, "NumberOfBulletsPerShell", 40);
+                SetProp(initSpd, "z", 207.5f); // 68 deg: 207.5^2 * sin(136) / 130 ≈ 230.1m; 85 deg: (103.75)^2 * sin(170) / 130 ≈ 14.4m
+                SetHighAngleMortarPitchScale(shot);
+                SetProp(shot, "SpawnDelay", 0.25f);
+                SetProp(shot, "NumberOfBulletsPerShell", 20);
 
                 object fireLogic = GetProp(ffd, "FireLogic");
                 SetProp(fireLogic, "RateOfFire", 45.0f);
@@ -176,17 +209,17 @@ namespace Bf1ModBuilder
                 SetProp(ammo, "AutoReplenishDelay", 1.0f);
 
                 modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                Console.WriteLine("  [+] " + name + ": 40发纯空爆破片, InitialSpeed.z=101 (~230m, 飞行2.5-2.8s), 扩散=7°, SpawnDelay=0.25s, 备弹=99");
+                Console.WriteLine("  [+] " + name + ": 20发纯空爆破片, 高抛圆形弹道(68°~85°), InitialSpeed.z=207.5(~230m, 1.6~2.96s), 扩散=6.5°(110~140m圆盘), 备弹=99");
             }
 
-            // 2. mortar_projectile_airburst: higher gravity (-75) for snappy ~2.6s flight, shorter 0.3s arming fuse,
+            // 2. mortar_projectile_airburst: g=-130 for 68..85 deg circular arc, 0.3s quick arming fuse,
             //    7m high airburst detonation (Transform.trans.y: 3m -> 7m) with 3D-compensated 10.5m/17m blast sphere + no self damage
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_projectile_airburst";
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
                 object bullet = asset.Objects.First(o => o.GetType().Name == "BulletEntityData");
-                SetProp(bullet, "Gravity", -75.0f);
-                SetProp(bullet, "TimeToArmExplosion", 0.3f); // vanilla 1.0s -> 0.3s quick fuse arming (avoids duds on close/steep hits)
+                SetProp(bullet, "Gravity", -130.0f);
+                SetProp(bullet, "TimeToArmExplosion", 0.3f);
                 SetProp(bullet, "TimeToLive", 15.0f);
 
                 foreach (object exp in asset.Objects.Where(o => o.GetType().Name == "VeniceExplosionEntityData"))
@@ -202,27 +235,101 @@ namespace Bf1ModBuilder
                         SetProp(exp, "UseEntityTransformForDetonationEffect", true);
                         object tr = GetProp(exp, "Transform");
                         object trans = GetProp(tr, "trans");
-                        SetProp(trans, "y", 7.0f); // vanilla 3.0m -> 7.0m true high airburst above trenches/cover
+                        SetProp(trans, "y", 7.0f);
                         SetProp(tr, "trans", trans);
                         SetProp(exp, "Transform", tr);
                     }
                 }
 
                 modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                Console.WriteLine("  [+] " + name + ": Gravity=-75, 引信解除保险=0.3s(原1.0s), 空爆高度=7m(原3m), 爆炸球=85dmg (10.5m/17m, 地面7.8m/15.5m), 防自伤");
+                Console.WriteLine("  [+] " + name + ": Gravity=-130, 引信解除保险=0.3s, 空爆高度=7m, 爆炸球=85dmg (10.5m/17m, 地面7.8m/15.5m), 防自伤");
             }
 
-            // 2b. mortar_smoke_firing & mortar_projectile_smoke: keep Smoke secondary slot synced with ~230m range & Gravity=-75
+            // 2a. Support HE Mortar -> 234mm BL 9.2" Siege Howitzer / 240mm Armored Train Super-Heavy Mortar (1 heavy shell per shot!)
+            {
+                string name = "gameplay/gadgets/support/mortar/mortar_he_firing";
+                EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
+                object ffd = asset.Objects.First(o => o.GetType().Name == "FiringFunctionData");
+
+                object disp = GetProp(ffd, "WeaponDispersion");
+                foreach (string dname in new[] { "StandDispersion", "CrouchDispersion", "ProneDispersion" })
+                {
+                    object sub = GetProp(disp, dname);
+                    SetProp(sub, "MinAngle", 0.5f);
+                    SetProp(sub, "MaxAngle", 1.0f);
+                }
+
+                object shot = GetProp(ffd, "Shot");
+                object initSpd = GetProp(shot, "InitialSpeed");
+                SetProp(initSpd, "z", 207.5f);
+                SetHighAngleMortarPitchScale(shot);
+                SetProp(shot, "SpawnDelay", 0.25f);
+                SetProp(shot, "NumberOfBulletsPerShell", 1);
+
+                object fireLogic = GetProp(ffd, "FireLogic");
+                SetProp(fireLogic, "RateOfFire", 40.0f);
+                SetProp(fireLogic, "RateOfFireForBurst", 40.0f);
+
+                object ammo = GetProp(ffd, "Ammo");
+                SetProp(ammo, "MagazineCapacity", 99);
+                SetProp(ammo, "AutoReplenishMagazine", true);
+                SetProp(ammo, "AutoReplenishDelay", 1.0f);
+
+                modified.Add(new ModEntry { AssetName = name, Asset = asset });
+                Console.WriteLine("  [+] " + name + ": 单发 234mm BL 9.2/列车超重攻城炮, 精准散布 0.5°~1.0°, 射程 ~230m, 备弹=99");
+            }
+            {
+                string name = "gameplay/gadgets/support/mortar/mortar_projectile_frag";
+                EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
+                object bullet = asset.Objects.First(o => o.GetType().Name == "BulletEntityData");
+                SetProp(bullet, "Gravity", -130.0f);
+                SetProp(bullet, "TimeToArmExplosion", 0.3f);
+                SetProp(bullet, "TimeToLive", 15.0f);
+                SetProp(bullet, "StartDamage", 150.0f);
+                SetProp(bullet, "EndDamage", 150.0f);
+                SetProp(bullet, "ImpactImpulse", 7000.0f);
+                object bMat = GetProp(bullet, "MaterialPair");
+                SetProp(bMat, "Packed", 1007779840u); // Heavy artillery armor-piercing shell material (BL 9.2" / Armored Train / Dreadnought)
+                SetProp(bullet, "MaterialPair", bMat);
+                SetProp(bullet, "TrailEffect", MakeExternalRef(am, "fx/weapons/trail/fx_smoketrail_commanderartillery"));
+
+                foreach (object exp in asset.Objects.Where(o => o.GetType().Name == "VeniceExplosionEntityData"))
+                {
+                    float dmg = Convert.ToSingle(GetProp(exp, "BlastDamage"));
+                    if (dmg > 0.0f)
+                    {
+                        SetProp(exp, "BlastDamage", 120.0f);
+                        SetProp(exp, "InnerBlastRadius", 5.0f);
+                        SetProp(exp, "BlastRadius", 12.0f);
+                        SetProp(exp, "BlastImpulse", 3000.0f);
+                        SetProp(exp, "ShockwaveRadius", 20.0f);
+                        SetProp(exp, "ShockwaveImpulse", 800.0f);
+                        SetProp(exp, "CameraShockwaveRadius", 2.5f);
+                        SetProp(exp, "MaxOcclusionRaycastRadius", 2.0f);
+                        SetProp(exp, "AllowDamageToOwner", false);
+                        object eMat = GetProp(exp, "MaterialPair");
+                        SetProp(eMat, "Packed", 946503680u); // Exact BL 9.2" / Armored Train XL giant crater & building collapse material!
+                        SetProp(exp, "MaterialPair", eMat);
+                        SetProp(exp, "DetonationEffect", MakeExternalRef(am, "sound/core/explosions/sfx_explosion_medium"));
+                    }
+                }
+
+                modified.Add(new ModEntry { AssetName = name, Asset = asset });
+                Console.WriteLine("  [+] " + name + ": 234mm 攻城重炮弹头 (直击150+爆炸120, 5m/12m超大弹坑材质946503680, 重炮尾烟, 全图双Bundle防崩)");
+            }
+
+            // 2b. mortar_smoke_firing & mortar_projectile_smoke: keep Smoke secondary slot synced with 68..85 deg & ~230m arc
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_smoke_firing";
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
                 object ffd = asset.Objects.First(o => o.GetType().Name == "FiringFunctionData");
                 object shot = GetProp(ffd, "Shot");
                 object initSpd = GetProp(shot, "InitialSpeed");
-                SetProp(initSpd, "z", 101.0f);
+                SetProp(initSpd, "z", 207.5f);
+                SetHighAngleMortarPitchScale(shot);
                 SetProp(shot, "SpawnDelay", 0.25f);
                 modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                Console.WriteLine("  [+] " + name + ": 烟雾弹初速同步 z=101 (~230m)");
+                Console.WriteLine("  [+] " + name + ": 烟雾弹同步高抛 68°~85° (~230m)");
             }
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_projectile_smoke";
@@ -231,9 +338,9 @@ namespace Bf1ModBuilder
                 if (proj != null)
                 {
                     SetProp(proj, "TimeToLive", 15.0f);
-                    try { SetProp(proj, "Gravity", -75.0f); } catch { }
+                    try { SetProp(proj, "Gravity", -130.0f); } catch { }
                     modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                    Console.WriteLine("  [+] " + name + ": Gravity=-75, TimeToLive=15s");
+                    Console.WriteLine("  [+] " + name + ": Gravity=-130, TimeToLive=15s");
                 }
             }
 
@@ -252,9 +359,15 @@ namespace Bf1ModBuilder
                 Console.WriteLine("  [+] " + name + ": 小地图准星快速收敛 (Min=0.2°/Max=3.5°, 保持中心红点清晰)");
             }
 
-            // 2d. mortar_deployed & mortar_deployed_preview: switch AimArtillery preset Index 3 (125m / scale 30 -> clips reticle!)
-            //     to Index 1 (300m range bar / scale 75, same as Armored Train) + raise overhead follow camera height 70 -> 105m
-            foreach (string mdName in new[] { "gameplay/gadgets/support/mortar/mortar_deployed", "gameplay/gadgets/support/mortar/mortar_deployed_preview" })
+            // 2d. mortar_deployed, mortar_deployed_he, mortar_deployed_preview:
+            //     - Switch AimArtillery preset Index 3 (125m/scale 30) -> Index 1 (300m/scale 75) + raise overhead camera 70 -> 105m
+            //     - Tilt WeaponComponentData base angle 65 deg -> 76.5 deg and tighten AimingConstraint -20..+20 -> -8.5..+8.5
+            //       so barrel stays in high-angle 68..85 deg regime (circular spread at all ranges!)
+            foreach (string mdName in new[] {
+                "gameplay/gadgets/support/mortar/mortar_deployed",
+                "gameplay/gadgets/support/mortar/mortar_deployed_he",
+                "gameplay/gadgets/support/mortar/mortar_deployed_preview"
+            })
             {
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(mdName));
                 bool isPreview = mdName.EndsWith("_preview", StringComparison.OrdinalIgnoreCase);
@@ -301,20 +414,51 @@ namespace Bf1ModBuilder
                     float outEnd = Convert.ToSingle(GetProp(frc, "OutEnd"));
                     if (realm == "Realm_Client" && Math.Abs(outEnd - 70.0f) < 1.0f)
                     {
+                        SetProp(frc, "InStart", -46.0f);
+                        SetProp(frc, "InEnd", -29.0f);
                         SetProp(frc, "OutStart", 12.0f);
                         SetProp(frc, "OutEnd", 105.0f);
                         patchedFrc++;
                     }
                 }
 
+                // Tilt tube base from 65 deg -> 76.5 deg and set pitch constraint -8.5..+8.5 => true elevation 68..85 deg
+                int patchedWcd = 0;
+                foreach (object wcd in asset.Objects.Where(o => o.GetType().Name == "WeaponComponentData"))
+                {
+                    object tr = GetProp(wcd, "Transform");
+                    object up = GetProp(tr, "up");
+                    object fwd = GetProp(tr, "forward");
+                    SetProp(up, "x", 0.0f);
+                    SetProp(up, "y", 0.2334454f);
+                    SetProp(up, "z", -0.9723699f);
+                    SetProp(fwd, "x", 0.0f);
+                    SetProp(fwd, "y", 0.9723699f);
+                    SetProp(fwd, "z", 0.2334454f);
+                    SetProp(tr, "up", up);
+                    SetProp(tr, "forward", fwd);
+                    SetProp(wcd, "Transform", tr);
+                    patchedWcd++;
+                }
+
+                int patchedAc = 0;
+                foreach (object acObj in asset.Objects.Where(o => o.GetType().Name == "AimingConstraintEntityData"))
+                {
+                    object ac = GetProp(acObj, "AimingConstraints");
+                    SetProp(ac, "MinPitch", -8.5f);
+                    SetProp(ac, "MaxPitch", 8.5f);
+                    SetProp(acObj, "AimingConstraints", ac);
+                    patchedAc++;
+                }
+
                 modified.Add(new ModEntry { AssetName = mdName, Asset = asset });
-                Console.WriteLine("  [+] " + mdName + ": 小地图档位 Int32 3(125m/缩放30) -> Int32 1(300m/缩放75), 俯视镜头 70m -> 105m (fields=" + patchedFields + ", frc=" + patchedFrc + ")");
+                Console.WriteLine("  [+] " + mdName + ": 小地图 Int32 1(300m/缩放75), 俯视镜头 105m, 高抛管角 76.5°±8.5°(68°~85°) (fields=" + patchedFields + ", frc=" + patchedFrc + ", wcd=" + patchedWcd + ", ac=" + patchedAc + ")");
             }
 
-            // 3. mortar gadget deploy: 45s -> 1s ultra-fast redeploy cooldown + 99 deploy charges
+            // 3. mortar & mortar_he gadget deploy: 45s -> 1s ultra-fast redeploy cooldown + 99 deploy charges (both Airburst & HE!)
+            foreach (string gName in new[] { "gameplay/gadgets/support/mortar/mortar", "gameplay/gadgets/support/mortar/mortar_he" })
             {
-                string name = "gameplay/gadgets/support/mortar/mortar";
-                EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
+                EbxAsset asset = am.GetEbx(am.GetEbxEntry(gName));
                 foreach (object ffd in asset.Objects.Where(o => o.GetType().Name == "FiringFunctionData"))
                 {
                     object ammo = GetProp(ffd, "Ammo");
@@ -329,8 +473,8 @@ namespace Bf1ModBuilder
                     SetProp(wfd, "ReactivateCooldownTime", 0.0f);
                 }
 
-                modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                Console.WriteLine("  [+] " + name + ": 部署CD 45s -> 1s, 次数=99, DeployTime=0");
+                modified.Add(new ModEntry { AssetName = gName, Asset = asset });
+                Console.WriteLine("  [+] " + gName + ": 部署CD 45s -> 1s, 次数=99, DeployTime=0");
             }
 
             // 4. persistentammo_mortar: ensure immediate spawn availability
@@ -349,11 +493,11 @@ namespace Bf1ModBuilder
             WriteFbmod(
                 outPath,
                 gameHead,
-                "Airburst Mortar 40 Frag Pro (Long Range + Wide Spread + 1s CD)",
+                "Airburst Mortar 20 Circular + 234mm Siege HE Mortar Pro",
                 "NieRMHY (based on maniac1um/BF1-MODS)",
                 "Gameplay",
-                "2.2",
-                "Pure 40-round Airburst Frag salvo, ~230m snappy arc (2.5-2.8s flight, Gravity=-75) calibrated to 300m/scale-75 minimap, 7 deg spread, 7m high airburst (10.5m/17m blast sphere), 0.3s quick arming fuse, 99 rounds, and 1s deploy CD.",
+                "2.3",
+                "Airburst Mortar: 20-pellet high-angle (68-85 deg) circular ~110-140m carpet, 7m airburst (10.5m/17m blast), ~230m range. HE Mortar: single 234mm BL 9.2/Train Siege shell (150 direct + 120 blast, 5m/12m XL crater). Both calibrated to 300m/scale-75 minimap with 1s deploy CD.",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified);
         }
