@@ -174,6 +174,7 @@ class RotationController:
         self.native_override_gen: Optional[int] = None
         self.startup_done: bool = False
         self.bot_count_applied: bool = False
+        self.fun_rules_applied: bool = False
         self.last_error: str = ""
         self.last_action_msg: str = "初始化中..."
         self.last_state: Optional[dict[str, Any]] = None
@@ -186,6 +187,7 @@ class RotationController:
             "random_on_start": True,
             "avoid_repeat_map": True,
             "apply_config_bot_count": True,
+            "apply_fun_rules": True,
             "enabled_modes": list(DEFAULT_MODES),
         }
         if self.prefs_path.is_file():
@@ -540,7 +542,77 @@ class RotationController:
         except Exception:
             pass
 
+    def _apply_fun_rules_once(self) -> bool:
+        """Ensure max tickets (TC300), min respawn (PR25/MD25), min vehicle respawn (VR25),
+        no round time limit (RT0), Behemoths ON (BH), Unlimited Magazines ON (UM).
+        Called BEFORE startup map switch so ticket count & time limit take full effect immediately!"""
+        if self.fun_rules_applied or not self.prefs.get("apply_fun_rules", True):
+            return False
+        state, token = self.fetch_state()
+        if not state or not state.get("match"):
+            return False
+        match = state["match"]
+        settings = match.get("settings")
+        if not settings or not isinstance(settings.get("rules"), dict):
+            return False
+
+        rules = json.loads(json.dumps(settings["rules"]))
+        desired_scales = {"TC": "300", "PR": "25", "MD": "25", "VR": "25", "RT": "0"}
+        desired_misc = {"BH": "on", "UM": "on"}
+        changed = False
+
+        scales = rules.setdefault("scales", {})
+        for prefix, val in desired_scales.items():
+            target_key = f"{prefix}{val}"
+            existing_keys = [k for k in list(scales.keys()) if k.startswith(prefix) and k[len(prefix):].isdigit()]
+            if scales.get(target_key) != "on" or any(k != target_key for k in existing_keys):
+                for k in existing_keys:
+                    del scales[k]
+                scales[target_key] = "on"
+                changed = True
+
+        misc = rules.setdefault("misc", {})
+        for k, v in desired_misc.items():
+            if misc.get(k) != v:
+                misc[k] = v
+                changed = True
+
+        if not changed:
+            self.fun_rules_applied = True
+            return False
+
+        payload = json.dumps(
+            {
+                "name": settings.get("name") or "BF1 Offline",
+                "description": settings.get("description") or "",
+                "rules": rules,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        ok, res = self.send_command(
+            "saveSettings",
+            match["generation"],
+            match.get("settingsRevision", 1),
+            "",
+            payload,
+            token=token,
+        )
+        if ok:
+            self.fun_rules_applied = True
+            self._record_event("已应用爽玩全局规则：兵力 300% · 再部署 25% · 载具重置 25% · 无限时间 · 机械巨兽开")
+            return True
+        else:
+            self.last_error = f"应用爽玩规则失败: {res}"
+            return False
+
     def _handle_startup(self, state: dict[str, Any], token: str) -> None:
+        if self._apply_fun_rules_once():
+            time.sleep(2.1)
+            st0, tok0 = self.fetch_state()
+            if st0 and st0.get("match"):
+                state, token = st0, tok0
+
         match = state["match"]
         cur_map, cur_mode = match["map"], match["mode"]
         gen0 = match["generation"]
@@ -732,7 +804,7 @@ class RotationController:
     def api_update_config(self, body: dict[str, Any]) -> tuple[bool, str]:
         with self.lock:
             changed_modes = False
-            for key in ("random_enabled", "random_on_start", "avoid_repeat_map", "apply_config_bot_count"):
+            for key in ("random_enabled", "random_on_start", "avoid_repeat_map", "apply_config_bot_count", "apply_fun_rules"):
                 if key in body:
                     self.prefs[key] = bool(body[key])
             if "enabled_modes" in body and isinstance(body["enabled_modes"], list):

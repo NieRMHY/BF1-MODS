@@ -132,6 +132,11 @@ namespace Bf1ModBuilder
             BuildExplosiveArsenal(am, fs.Head, arsenalPath);
             VerifyFbmod(arsenalPath);
 
+            string vehiclesPath = Path.Combine(outRoot, "Vehicles-Unlimited", "V0.5", "Mod", "BF1-Vehicles-Unlimited-NoCD.fbmod");
+            Directory.CreateDirectory(Path.GetDirectoryName(vehiclesPath));
+            BuildVehiclesUnlimitedMod(am, fs.Head, vehiclesPath);
+            VerifyFbmod(vehiclesPath);
+
             Console.WriteLine("\n[SUCCESS] 全部 .fbmod 构建并回读校验通过！");
         }
 
@@ -393,6 +398,296 @@ namespace Bf1ModBuilder
                 "Gameplay",
                 "1.0",
                 "One explosive-ammo weapon per class: Assault SMG 08/18, Medic Fedorov Avtomat, Support M1917 MG (infinite mag + no overheat + small/medium HE splash), Scout Martini-Henry (heavy HE blast, authentic bolt-action reload preserved).",
+                "https://github.com/NieRMHY/BF1-MODS",
+                modified);
+        }
+
+        private static void BuildVehiclesUnlimitedMod(AssetManager am, uint gameHead, string outPath)
+        {
+            Console.WriteLine("\n=== 构建 Mod 3: BF1-Vehicles-Unlimited-NoCD.fbmod ===");
+            var modified = new List<ModEntry>();
+            var addedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 1. All MP Vehicle / Behemoth / Stationary / Vehicle Equipment WeaponFiringDataAssets:
+            //    Infinite mag (999 or -1), infinite reserve (-1), zero overheat, ultra-fast reload & ability CD
+            int weaponCount = 0;
+            int equipCount = 0;
+            foreach (EbxAssetEntry e in am.EnumerateEbx())
+            {
+                string n = e.Name;
+                bool isVehOrStat =
+                    n.IndexOf("gameplay/vehicles/", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("stationary", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!isVehOrStat) continue;
+                bool isFiringCand =
+                    n.IndexOf("weapondata", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("equipmentdata", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("firing", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!isFiringCand) continue;
+                if (n.IndexOf("_sp", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("/sp/", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("_ai", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("selfdestruct", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("dummy", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("uidata", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+
+                EbxAsset asset;
+                try { asset = am.GetEbx(e); } catch { continue; }
+                if (asset == null) continue;
+                var ffds = asset.Objects.Where(o => o.GetType().Name == "FiringFunctionData").ToList();
+                if (ffds.Count == 0) continue;
+
+                bool isEquip = n.IndexOf("equipmentdata", StringComparison.OrdinalIgnoreCase) >= 0;
+                float reloadCap = isEquip ? 0.5f : 0.15f;
+                float repDelay = isEquip ? 0.5f : 0.15f;
+
+                foreach (object ffd in ffds)
+                {
+                    object ammo = GetProp(ffd, "Ammo");
+                    if (ammo != null)
+                    {
+                        int magCap = Convert.ToInt32(GetProp(ammo, "MagazineCapacity"));
+                        if (magCap > 0)
+                            SetProp(ammo, "MagazineCapacity", 999);
+                        SetProp(ammo, "NumberOfMagazines", -1);
+                        SetProp(ammo, "AutoReplenishMagazine", true);
+                        SetProp(ammo, "AutoReplenishWhenInactive", true);
+                        SetProp(ammo, "AutoReplenishDelay", repDelay);
+                    }
+
+                    object overheat = GetProp(ffd, "OverHeat");
+                    if (overheat != null)
+                    {
+                        SetProp(overheat, "HeatPerBullet", 0.0f);
+                        SetProp(overheat, "HeatDropPerSecond", 100.0f);
+                        SetProp(overheat, "OverHeatDropDelay", 0.0f);
+                        SetProp(overheat, "OverHeatPenaltyTime", 0.0f);
+                    }
+
+                    object fl = GetProp(ffd, "FireLogic");
+                    if (fl != null)
+                    {
+                        object bolt = GetProp(fl, "BoltAction");
+                        if (bolt != null)
+                        {
+                            float bt = Convert.ToSingle(GetProp(bolt, "BoltActionTime"));
+                            if (bt > 0.15f)
+                                SetProp(bolt, "BoltActionTime", 0.15f);
+                        }
+
+                        IEnumerable ria = GetProp(fl, "ReloadInfoArray") as IEnumerable;
+                        if (ria != null)
+                        {
+                            foreach (object ri in ria)
+                            {
+                                float rt = Convert.ToSingle(GetProp(ri, "ReloadTime"));
+                                if (rt > reloadCap) SetProp(ri, "ReloadTime", reloadCap);
+                                float rtbl = Convert.ToSingle(GetProp(ri, "ReloadTimeBulletsLeft"));
+                                if (rtbl > reloadCap) SetProp(ri, "ReloadTimeBulletsLeft", reloadCap);
+                                SetProp(ri, "ReloadDelay", 0.0f);
+                                SetProp(ri, "PostReloadDelay", 0.0f);
+                                SetProp(ri, "BridgeDelay", 0.0f);
+                            }
+                        }
+                    }
+                }
+
+                foreach (object wfd in asset.Objects.Where(o => o.GetType().Name == "WeaponFiringData"))
+                {
+                    SetProp(wfd, "ReactivateCooldownTime", 0.0f);
+                }
+
+                if (addedNames.Add(n))
+                {
+                    modified.Add(new ModEntry { AssetName = n, Asset = asset });
+                    if (isEquip) equipCount++; else weaponCount++;
+                }
+            }
+            Console.WriteLine("  [+] 全载具/巨兽/固定武器无限弹药零过热无CD: " + weaponCount + " 武器 + " + equipCount + " 载具技能配备");
+
+            // 2. Normal deployable vehicle spawners (NOT Trains/Zeppelins/Dreadnoughts/Char 2C):
+            //    Remove team simultaneous vehicle cap, increase per-spawner simultaneous count to 3, and drop respawn delay to 3s
+            Guid baseSpawnerGuid = new Guid("8178bf6e-b7bb-11e2-b164-ec11ce0cac5e"); // gameplay/vehiclespawnerprefabs/spawnerprefab
+            int hashVal = Utils.HashString("Value");
+            int hashMaxSim = Utils.HashString("MaxCountSimultaneously");
+            int hashSpawnDelay = Utils.HashString("SpawnDelay");
+            int hashTotAll = Utils.HashString("TotalCountSimultaneouslyOfType");
+            int hashTotT1 = Utils.HashString("TotalCountSimultaneouslyOfTypeTeam1");
+            int hashTotT2 = Utils.HashString("TotalCountSimultaneouslyOfTypeTeam2");
+
+            string[] normalSpawners = new[]
+            {
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_tanker",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_tanker_markv",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_tanker_putilov",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_tanker_wheeled",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_pilot_base",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_pilot_fightersonly",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_pilot_nobombers",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_pilot_noheavybomber",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_cavalryman",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_cavalryman_gasmask",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_armoredcar",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_transportcar",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_sidecarmotorcycle",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_torpedoboat",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_torpedoboat_nonsurroundingarea",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_coastalairship",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_destroyer_surrounding",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_y_lighter",
+                "gameplay/vehiclespawnerprefabs/spawnerprefab_y_lighter_allowedinsurrounding"
+            };
+
+            Type intEntType = TypeLibrary.GetType("IntEntityData");
+            Type fltEntType = TypeLibrary.GetType("FloatEntityData");
+            Type pcType = TypeLibrary.GetType("PropertyConnection");
+            Type realmType = GetPropInfo(intEntType, "Realm").PropertyType;
+            object realmClientAndServer = Enum.Parse(realmType, "Realm_ClientAndServer");
+
+            int spawnerModCount = 0;
+            foreach (string spName in normalSpawners)
+            {
+                EbxAssetEntry entry = am.GetEbxEntry(spName);
+                if (entry == null) continue;
+                EbxAsset asset = am.GetEbx(entry);
+                if (asset == null) continue;
+
+                // Clear team-level simultaneous vehicle caps on SelectionMappingEntityData
+                foreach (object sm in asset.Objects.Where(o => o.GetType().Name == "SelectionMappingEntityData"))
+                {
+                    SetProp(sm, "TotalCountSimultaneouslyOfSpawnType", -1);
+                    SetProp(sm, "TotalCountSimultaneouslyOfSpawnTypeTeam1", -1);
+                    SetProp(sm, "TotalCountSimultaneouslyOfSpawnTypeTeam2", -1);
+                }
+
+                // Remove map-level property connections that re-impose team caps or slow 90s SpawnDelay
+                IList pconns = GetProp(asset.RootObject, "PropertyConnections") as IList;
+                object baseSpawnerRef = asset.Objects.FirstOrDefault(o =>
+                    o.GetType().Name == "SpatialPrefabReferenceObjectData" &&
+                    ((PointerRef)GetProp(o, "Blueprint")).Type == PointerRefType.External &&
+                    ((PointerRef)GetProp(o, "Blueprint")).External.FileGuid == baseSpawnerGuid);
+
+                if (pconns != null)
+                {
+                    for (int i = pconns.Count - 1; i >= 0; i--)
+                    {
+                        object pc = pconns[i];
+                        int srcId = Convert.ToInt32(GetProp(pc, "SourceFieldId"));
+                        int tgtId = Convert.ToInt32(GetProp(pc, "TargetFieldId"));
+                        PointerRef tgtPr = (PointerRef)GetProp(pc, "Target");
+                        bool isCapOverride = (srcId == hashTotAll || srcId == hashTotT1 || srcId == hashTotT2);
+                        bool isDelayOverride = (baseSpawnerRef != null && ReferenceEquals(tgtPr.Internal, baseSpawnerRef) &&
+                                                (tgtId == hashSpawnDelay || tgtId == hashMaxSim));
+                        if (isCapOverride || isDelayOverride)
+                            pconns.RemoveAt(i);
+                    }
+                }
+
+                // Wire constant MaxCountSimultaneously = 3 & SpawnDelay = 3.0f into the base spawnerprefab
+                if (baseSpawnerRef != null && pconns != null)
+                {
+                    IList rootObjs = GetProp(asset.RootObject, "Objects") as IList;
+
+                    object maxSimEnt = Activator.CreateInstance(intEntType);
+                    AssignGuid(maxSimEnt, asset, exportObject: false);
+                    SetProp(maxSimEnt, "Realm", realmClientAndServer);
+                    SetProp(maxSimEnt, "DefaultValue", 3);
+                    asset.AddObject(maxSimEnt);
+                    if (rootObjs != null) rootObjs.Add(new PointerRef(maxSimEnt));
+
+                    object pcMax = Activator.CreateInstance(pcType);
+                    SetProp(pcMax, "Source", new PointerRef(maxSimEnt));
+                    SetProp(pcMax, "Target", new PointerRef(baseSpawnerRef));
+                    SetProp(pcMax, "SourceFieldId", hashVal);
+                    SetProp(pcMax, "TargetFieldId", hashMaxSim);
+                    SetProp(pcMax, "Flags", (uint)19); // 0x10 TargetIsInterface | 0x03 Realm_ClientAndServer
+                    pconns.Add(pcMax);
+
+                    object delayEnt = Activator.CreateInstance(fltEntType);
+                    AssignGuid(delayEnt, asset, exportObject: false);
+                    SetProp(delayEnt, "Realm", realmClientAndServer);
+                    SetProp(delayEnt, "DefaultValue", 3.0f);
+                    asset.AddObject(delayEnt);
+                    if (rootObjs != null) rootObjs.Add(new PointerRef(delayEnt));
+
+                    object pcDelay = Activator.CreateInstance(pcType);
+                    SetProp(pcDelay, "Source", new PointerRef(delayEnt));
+                    SetProp(pcDelay, "Target", new PointerRef(baseSpawnerRef));
+                    SetProp(pcDelay, "SourceFieldId", hashVal);
+                    SetProp(pcDelay, "TargetFieldId", hashSpawnDelay);
+                    SetProp(pcDelay, "Flags", (uint)19); // 0x10 TargetIsInterface | 0x03 Realm_ClientAndServer
+                    pconns.Add(pcDelay);
+                }
+
+                if (addedNames.Add(spName))
+                {
+                    modified.Add(new ModEntry { AssetName = spName, Asset = asset });
+                    spawnerModCount++;
+                }
+            }
+            Console.WriteLine("  [+] 常规可部署载具刷新优化: " + spawnerModCount + " 个载具生成器（解除全局上限、单槽上限×3、3秒极速刷车，不动巨兽防撞车）");
+
+            // 3. Conquest Early Behemoth Trigger (gameplay/gamemodes/conquest/conquest):
+            //    Unlock Behemoth gate at 2% of max tickets (DivI 2 -> 50) & trigger on >= 20 ticket difference
+            {
+                string cqName = "gameplay/gamemodes/conquest/conquest";
+                EbxAsset cqAsset = am.GetEbx(am.GetEbxEntry(cqName));
+                int patchedMath = 0;
+                foreach (object m in cqAsset.Objects.Where(o => o.GetType().Name == "MathEntityData"))
+                {
+                    object asm = GetProp(m, "Assembly");
+                    IList instrs = GetProp(asm, "Instructions") as IList;
+                    if (instrs == null) continue;
+
+                    // Detect #108 (DivI by ConstI 2 gate on max tickets)
+                    if (instrs.Count == 13)
+                    {
+                        for (int i = 0; i < instrs.Count - 1; i++)
+                        {
+                            string c0 = GetProp(instrs[i], "Code").ToString();
+                            string c1 = GetProp(instrs[i + 1], "Code").ToString();
+                            int p1 = Convert.ToInt32(GetProp(instrs[i], "Param1"));
+                            if (c0 == "MathOpCode_ConstI" && p1 == 2 && c1 == "MathOpCode_DivI")
+                            {
+                                SetProp(instrs[i], "Param1", 50); // TicketLimit / 50 = 2% tickets!
+                                patchedMath++;
+                            }
+                        }
+                    }
+                    // Detect #107 & #110 (score diff >= InputI(-628955310))
+                    else if (instrs.Count == 9)
+                    {
+                        for (int i = 0; i < instrs.Count - 1; i++)
+                        {
+                            string c0 = GetProp(instrs[i], "Code").ToString();
+                            string c1 = GetProp(instrs[i + 1], "Code").ToString();
+                            int p1 = Convert.ToInt32(GetProp(instrs[i], "Param1"));
+                            if (c0 == "MathOpCode_InputI" && p1 == -628955310 && c1 == "MathOpCode_GreaterEqI")
+                            {
+                                Type opType = GetPropInfo(instrs[i].GetType(), "Code").PropertyType;
+                                SetProp(instrs[i], "Code", Enum.Parse(opType, "MathOpCode_ConstI"));
+                                SetProp(instrs[i], "Param1", 20); // Trigger Behemoth at 20-ticket gap!
+                                patchedMath++;
+                            }
+                        }
+                    }
+                }
+                if (patchedMath != 3)
+                    throw new InvalidOperationException("Conquest 巨兽触发节点匹配异常，期望 3 处，实际 " + patchedMath);
+                if (addedNames.Add(cqName))
+                    modified.Add(new ModEntry { AssetName = cqName, Asset = cqAsset });
+                Console.WriteLine("  [+] " + cqName + ": 征服巨兽门槛由 50% 兵力降至 2% 兵力、分差门槛降至 20 分（开局约1分钟即可出巨兽）");
+            }
+
+            WriteFbmod(
+                outPath,
+                gameHead,
+                "Vehicles & Behemoths Unlimited (Infinite Ammo + No CD + 3x Spawns + Early Behemoth)",
+                "NieRMHY",
+                "Gameplay",
+                "1.0",
+                "Unlimited ammo, zero overheat, instant reload & ability cooldown on all MP vehicles/behemoths/stationaries; 3x simultaneous deployable vehicle slots with 3s respawn; Conquest Behemoths deploy early (~2% tickets & 20-point gap).",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified);
         }
