@@ -1,0 +1,58 @@
+# BF1-MODS（个人二次开发增强版）
+
+基于 [maniac1um/BF1-MODS](https://github.com/maniac1um/BF1-MODS) 进行二次开发的《战地 1》（5161504）离线单机爽玩模组与工具集，适配 **Misaka_Mikoto_01** 发布的 **BF1BOT v0.5.1** 离线底座与 **BF1BotAI v2.1.0**，采用纯代码（C# + FrostySdk）自动化构建可复现 `.fbmod`。
+
+## 致谢与来源声明
+
+- **原空爆迫击炮 Mod 与双端启动思路**：感谢原作者 [maniac1um/BF1-MODS](https://github.com/maniac1um/BF1-MODS)（本项目保留原仓库 `Airbust Motar/` 与 `Start.bat`，并补齐缺失的 `V0.5/files.json`）
+- **离线人机底座**：感谢 [Misaka_Mikoto_01](https://github.com) 的 BF1BOT v0.5.1 离线人机项目
+- **模组加载工具**：[Frosty Mod Manager 1.0.6.3](https://github.com/CadeEvs/FrostyToolsuite/releases/tag/v1.0.6.3)
+
+> 本仓库仅包含 Mod 源码、自制 `.fbmod` 与启动/辅助脚本，**不包含**游戏本体、离线补丁或 Frosty 程序。
+
+---
+
+## 本仓库收录的定制模组
+
+### 1. 空爆迫击炮 V2 · 40 发纯破片远程大扩散极速部署版
+- 成品位置：[Airburst-Mortar-V2/V0.5/Mod/BF1-Airburst-Frag-40-Pro.fbmod](Airburst-Mortar-V2/V0.5/Mod/BF1-Airburst-Frag-40-Pro.fbmod)
+- **核心改动**（基于原版 20 空爆 + 10 高爆 + 10 燃烧二次开发）：
+  - **去除燃烧弹**，精简移除多余挂载组件，改为 **40 发纯空爆破片齐射**，架构更稳定
+  - **射程提升**：炮弹初速 `50 -> 75`（最大射程由约 `95m` 提升至约 **`210m`**），`TimeToLive` 延长至 `25s`
+  - **扩散与杀伤提升**：齐射散布角 `5° -> 10°`（覆盖面积约 4 倍）；破片爆炸半径 `8m / 15m`，伤害 `85`，关闭自伤
+  - **部署 CD 极速化**：架设冷却 `45s -> 1s`，部署次数 `99`，弹药 `99` 发 + `1s` 自动补弹
+
+### 2. 四兵种专属爆炸子弹武器包
+- 成品位置：[Explosive-Arsenal/V0.5/Mod/BF1-Explosive-Arsenal-4Class.fbmod](Explosive-Arsenal/V0.5/Mod/BF1-Explosive-Arsenal-4Class.fbmod)
+- 每把武器采用**独立克隆的内部 `BulletEntityData` + 全图公共 `weaponsbundlecommon` 爆炸特效**，不影响其他任何武器、全图防崩溃、关闭自伤：
+
+| 兵种 | 专属武器 | 爆炸特效与范围 | 爆炸伤害 | 弹匣 / 手感 |
+| --- | --- | --- | --- | --- |
+| **突击兵** | **SMG 08/18** | 小范围高频爆炸（`1.2m / 2.5m`） | `45` | `999 × 99` 无限弹匣 + 永不过热 |
+| **医疗兵** | **Fedorov Avtomat（费德洛夫）** | 中范围爆炸（`1.8m / 3.5m`） | `65` | `999 × 99` 无限弹匣 |
+| **支援兵** | **M1917 MG（勃朗宁）** | 小范围压制爆炸（`1.2m / 2.5m`） | `45` | `999 × 99` 无限弹匣 + 永不过热 |
+| **侦察兵** | **Martini-Henry（马提尼-亨利）** | 大范围高伤重爆（`3.0m / 6.5m`） | `130` | **保留经典单发拉栓换弹手感**，`200` 备弹 |
+
+---
+
+## 配套工具（`tools/`）
+
+1. **双模式启动器**（`tools/Start_BF1_Mods.bat` / `tools/Launch_BF1_Mods.ps1`）：
+   - 自动识别 `ModData\` 下所有方案，支持任意单/多 Mod 组合
+   - **模式 1 · 独立服务器模式（`UseDedicatedServer=1`）**：帧率最优，启动后自动打开 `http://127.0.0.1:10721/` 网页换图面板
+   - **模式 2 · 主菜单自由选图模式（`UseDedicatedServer=0`）**：启动正常进主菜单、自由选图/行动、点「离开」正常退回主菜单
+2. **仅人类玩家无限血量**（`tools/Start_Player_Godmode.bat` / `tools/bf1_player_godmode.py`）：
+   - 纯内存只锁定人类玩家（按 `config.txt` 的 `Name` 识别，自动排除所有 Bot），**绝不影响 63 个人机被正常击杀**
+   - 同时兼容独立服 `-server` 与房主模式；按 `Enter` 暂停/开启，按 `Q` 恢复 100 血退出
+
+---
+
+## 从源码重新构建 `.fbmod`
+
+需要本机已安装 Frosty Mod Manager 1.0.6.3（已建立 `bf1.cache`）与《战地 1》（5161504）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\src\ModBuilder\build.ps1
+```
+
+修改 `src/ModBuilder/Program.cs` 中的射程、扩散角、爆炸半径或武器列表后，执行上条命令约 3 秒即可重新生成并自动回读校验全部 `.fbmod`。

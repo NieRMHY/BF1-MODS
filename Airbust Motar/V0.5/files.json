@@ -1,0 +1,34 @@
+{
+  "mods": [
+    {
+      "file": "BF1-Airburst-Salvo-40.fbmod",
+      "version": "1.1"
+    }
+  ],
+  "resources": [
+    {
+      "file": "Patch\\win32\\installation\\mp_install\\cas.cat"
+    },
+    {
+      "file": "Patch\\win32\\installation\\mp_install\\cas_20.cas"
+    },
+    {
+      "file": "Patch\\win32\\levels\\frontend\\frontend_install\\cas.cat"
+    },
+    {
+      "file": "Patch\\win32\\levels\\frontend\\frontend_install\\cas_20.cas"
+    },
+    {
+      "file": "Patch\\win32\\levels\\frontend\\soldierpresentationsublevel.sb"
+    },
+    {
+      "file": "Patch\\win32\\levels\\frontend\\soldierpresentationsublevel.toc"
+    },
+    {
+      "file": "Patch\\win32\\weaponsandattachmentspreloaded.sb"
+    },
+    {
+      "file": "Patch\\win32\\weaponsandattachmentspreloaded.toc"
+    }
+  ]
+}
