@@ -128,17 +128,21 @@ namespace Bf1ModBuilder
 
     internal static class BuilderRunner
     {
-        // All five EffectBlueprints verified in BOTH win32/levels/frontend/soldierpresentationsublevel (1818) AND win32/gameplay/weapons/bundling/weaponsbundlecommon (5)
-        private static readonly Guid FxMiniFile     = new Guid("435d15f5-7d0e-40ef-8f12-427655f6800e"); // fx/weapons/grenades/fx_grenade_mini_01
-        private static readonly Guid FxMiniClass    = new Guid("ff3fc93e-abc7-420e-a46d-0b373a6a9e51");
-        private static readonly Guid FxSmallFile    = new Guid("f2f3e792-f0f9-4f27-827b-539f122ac3b3"); // fx/weapons/grenades/fx_grenade_frag_01
-        private static readonly Guid FxSmallClass   = new Guid("7e508641-b530-43b0-89f2-f9d61b7767df");
-        private static readonly Guid FxAtFile       = new Guid("7a0d0432-2644-44ba-9a3c-b735427179db"); // fx/weapons/grenades/fx_grenade_at
-        private static readonly Guid FxAtClass      = new Guid("a48c40b7-5e0a-44d5-97f7-cc95cfab90ec");
-        private static readonly Guid FxDynamiteFile = new Guid("53860585-2e94-470c-b886-e1793876746f"); // fx/weapons/gadgets/fx_dynamite_01
-        private static readonly Guid FxDynamiteClass= new Guid("4693f05a-9b18-4fd0-8e42-1a9572ea2632");
-        private static readonly Guid FxAaFlakFile   = new Guid("0d01ce34-dd0a-4a37-a8e7-d0fb485c6795"); // fx/weapons/aa/fx_exp_l_aa
-        private static readonly Guid FxAaFlakClass  = new Guid("0373fd58-ea18-4eeb-b316-bb52e1b6dff4");
+        // All six EffectBlueprints verified in BOTH win32/levels/frontend/soldierpresentationsublevel (1818) AND win32/gameplay/weapons/bundling/weaponsbundlecommon (5)
+        private static readonly Guid FxMiniFile      = new Guid("435d15f5-7d0e-40ef-8f12-427655f6800e"); // fx/weapons/grenades/fx_grenade_mini_01
+        private static readonly Guid FxMiniClass     = new Guid("ff3fc93e-abc7-420e-a46d-0b373a6a9e51");
+        private static readonly Guid FxSmallFile     = new Guid("f2f3e792-f0f9-4f27-827b-539f122ac3b3"); // fx/weapons/grenades/fx_grenade_frag_01
+        private static readonly Guid FxSmallClass    = new Guid("7e508641-b530-43b0-89f2-f9d61b7767df");
+        private static readonly Guid FxAtFile        = new Guid("7a0d0432-2644-44ba-9a3c-b735427179db"); // fx/weapons/grenades/fx_grenade_at
+        private static readonly Guid FxAtClass       = new Guid("a48c40b7-5e0a-44d5-97f7-cc95cfab90ec");
+        private static readonly Guid FxAtCleanFile   = new Guid("a1ade687-545d-40ec-8325-62d936c94c15"); // fx/weapons/grenades/fx_grenade_at_light (customized smokeless AT fireball!)
+        private static readonly Guid FxAtCleanClass  = new Guid("1e4a5679-92f8-46bd-b956-5051706c0051");
+        private static readonly Guid FxDynamiteFile  = new Guid("53860585-2e94-470c-b886-e1793876746f"); // fx/weapons/gadgets/fx_dynamite_01
+        private static readonly Guid FxDynamiteClass = new Guid("4693f05a-9b18-4fd0-8e42-1a9572ea2632");
+        private static readonly Guid FxAaFlakFile    = new Guid("0d01ce34-dd0a-4a37-a8e7-d0fb485c6795"); // fx/weapons/aa/fx_exp_l_aa
+        private static readonly Guid FxAaFlakClass   = new Guid("0373fd58-ea18-4eeb-b316-bb52e1b6dff4");
+        private static readonly Guid EmAtFireballFile  = new Guid("e6f394a3-d4c9-44ba-9518-932aab46a5d1"); // fx/weapons/grenades/emitters/em_atgrenade_smokeexp (Anim_FireBall_8x4, 0.2s pure fireball!)
+        private static readonly Guid EmAtFireballClass = new Guid("3c2e1a72-c809-4672-849a-baf0c02adffa");
 
         private static PointerRef MakeExternalRef(AssetManager am, string assetName)
         {
@@ -641,7 +645,7 @@ namespace Bf1ModBuilder
 
         private static List<CustomModEntry> BuildExplosiveArsenal(AssetManager am, string frostyDir, uint gameHead, string outPath)
         {
-            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.1 按V键克隆双态 + 局内8变体秒切 + 100%防Bot触发) ===");
+            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.2 按V键克隆双态 + 马提尼零扩散实心准星 + 无烟尘反坦爆炸特效 + 穿甲伤害增强) ===");
 
             // Build bullet-guid -> asset lookup inside weaponsbundlecommon so each weapon clones its exact vanilla ballistics
             var bulletByGuid = new Dictionary<Guid, EbxAssetEntry>();
@@ -696,7 +700,7 @@ namespace Bf1ModBuilder
                             ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition (Tank 2.5x, Walls 5x, Crater)
                             BlastDamage = 85.0f, InnerBlastRadius = 2.0f, BlastRadius = 4.5f, BlastImpulse = 700.0f,
                             MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
-                            FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
+                            FxFileGuid = FxAtCleanFile, FxClassGuid = FxAtCleanClass
                         }
                     }
                 },
@@ -735,7 +739,7 @@ namespace Bf1ModBuilder
                             ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition
                             BlastDamage = 95.0f, InnerBlastRadius = 2.2f, BlastRadius = 5.0f, BlastImpulse = 800.0f,
                             MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
-                            FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
+                            FxFileGuid = FxAtCleanFile, FxClassGuid = FxAtCleanClass
                         }
                     }
                 },
@@ -799,12 +803,12 @@ namespace Bf1ModBuilder
                             KeepBoltReload = true, MagCapacity = 1, NumMagazines = 200,
                             LaserHitscan = true, HitscanSpeed = 3500.0f,
                             HasExplosion = true,
-                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (Tank 1.0~1.5x, Concrete Wall 4.44x)
-                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition (Tank 2.5x, Walls 5.0x, Medium Crater)
-                            DirectDamageOverride = 150.0f, ImpactImpulseOverride = 2500.0f,
-                            BlastDamage = 130.0f, InnerBlastRadius = 3.0f, BlastRadius = 6.5f, BlastImpulse = 1200.0f,
-                            MaxOcclusionRadius = 1.5f, CameraShockwaveRadius = 2.0f,
-                            FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
+                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (Tank 1.0~1.5x, Concrete Wall 4.44x, Soldier 1.0x / Head 4.0x)
+                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition (Tank 2.5x, Walls 5.0x, Medium Deep Crater)
+                            DirectDamageOverride = 280.0f, ImpactImpulseOverride = 3000.0f, // 75mm Field Gun level AP direct punch!
+                            BlastDamage = 180.0f, InnerBlastRadius = 4.0f, BlastRadius = 7.5f, BlastImpulse = 1500.0f,
+                            MaxOcclusionRadius = 1.5f, CameraShockwaveRadius = 1.5f,
+                            FxFileGuid = FxAtCleanFile, FxClassGuid = FxAtCleanClass // Smokeless pure AT Grenade Fireball + Sparks + Flash + Boom!
                         },
                         new VariantClonePresetSpec
                         {
@@ -817,10 +821,10 @@ namespace Bf1ModBuilder
                             LaserHitscan = true, HitscanSpeed = 3500.0f,
                             HasExplosion = true,
                             BulletMaterialPacked = 1007779840u,    // Heavy AP Shell
-                            ExplosionMaterialPacked = 946503680u,  // 234mm BL 9.2" / Armored Train XL Crater + 4x Tank + 10x Wall Collapse!
-                            DirectDamageOverride = 180.0f, ImpactImpulseOverride = 5000.0f,
-                            BlastDamage = 160.0f, InnerBlastRadius = 4.5f, BlastRadius = 10.0f, BlastImpulse = 2500.0f,
-                            MaxOcclusionRadius = 2.0f, CameraShockwaveRadius = 2.5f,
+                            ExplosionMaterialPacked = 946503680u,  // 234mm BL 9.2" / Armored Train XL Crater + 1.0x all soldiers/elites + 4x Tank + 10x Wall Collapse!
+                            DirectDamageOverride = 320.0f, ImpactImpulseOverride = 5000.0f,
+                            BlastDamage = 220.0f, InnerBlastRadius = 5.0f, BlastRadius = 11.0f, BlastImpulse = 2500.0f,
+                            MaxOcclusionRadius = 2.0f, CameraShockwaveRadius = 2.0f,
                             FxFileGuid = FxDynamiteFile, FxClassGuid = FxDynamiteClass
                         }
                     }
@@ -1077,6 +1081,55 @@ namespace Bf1ModBuilder
                 modified.Add(new ModEntry { AssetName = wSpec.WeaponAsset, Asset = weaponAsset });
             }
 
+            // Restore Martini-Henry near-solid tight hipfire crosshair & zero spread across all stances (Stand/Crouch/Prone/Moving/Jumping/Suppression)
+            {
+                string swayName = "gameplay/weapons/singleaction/martinihenry/martinihenry_gunsway";
+                EbxAsset swayAsset = am.GetEbx(am.GetEbxEntry(swayName));
+                ZeroGunSwayDispersion(swayAsset);
+                modified.Add(new ModEntry { AssetName = swayName, Asset = swayAsset });
+                Console.WriteLine("  [+] " + swayName + ": 全姿态散布归零（恢复腰射近实心十字准星，指哪打哪）");
+            }
+
+            // Customize fx/weapons/grenades/fx_grenade_at_light into a Smokeless AT Grenade Fireball (keeps orange flash + 0.2s Anim_FireBall_8x4 + sparks + debris + AT boom, removes both 1.0s & 1.5s smoke clouds!)
+            {
+                string fxCleanName = "fx/weapons/grenades/fx_grenade_at_light";
+                EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxCleanName));
+                object eed = fxAsset.Objects.First(o => o.GetType().Name == "EffectEntityData");
+                IList comps = (IList)GetProp(eed, "Components");
+                int removedSmoke = 0;
+                int swappedFireball = 0;
+                for (int ci = comps.Count - 1; ci >= 0; ci--)
+                {
+                    PointerRef pr = (PointerRef)comps[ci];
+                    if (pr.Type != PointerRefType.Internal || pr.Internal == null) continue;
+                    if (pr.Internal.GetType().Name != "EmitterEntityData") continue;
+                    PointerRef emPr = (PointerRef)GetProp(pr.Internal, "Emitter");
+                    if (emPr.Type != PointerRefType.External) continue;
+                    EbxAssetEntry emEntry = am.GetEbxEntry(emPr.External.FileGuid);
+                    if (emEntry == null) continue;
+                    string emName = emEntry.Name.ToLowerInvariant();
+                    if (emName.Contains("em_grenade_frag_smoke"))
+                    {
+                        comps.RemoveAt(ci);
+                        removedSmoke++;
+                    }
+                    else if (emName.Contains("em_atgrenade_smokeexp_pyro"))
+                    {
+                        // Replace 1.5s Anim_SmokeLoop_Thin_8x48 lingering smoke emitter with 0.2s Anim_FireBall_8x4 pure AT fireball!
+                        SetProp(pr.Internal, "Emitter", new PointerRef(new EbxImportReference
+                        {
+                            FileGuid = EmAtFireballFile,
+                            ClassGuid = EmAtFireballClass
+                        }));
+                        swappedFireball++;
+                    }
+                }
+                if (removedSmoke != 1 || swappedFireball != 1)
+                    throw new InvalidOperationException("FX_Grenade_AT_Light 去烟尘改造异常: removedSmoke=" + removedSmoke + ", swappedFireball=" + swappedFireball);
+                modified.Add(new ModEntry { AssetName = fxCleanName, Asset = fxAsset });
+                Console.WriteLine("  [+] " + fxCleanName + ": 无烟尘纯净反坦克手雷爆炸特效（保留火球/闪光/火花/碎屑/音效，剔除全部滞留烟尘）");
+            }
+
             // Build FsLocalizationPlugin delta patches for both Traditional Chinese (fs_zh_loc) and English (fs_us_loc)
             Assembly fsLocAsm = Assembly.LoadFrom(Path.Combine(frostyDir, "Plugins", "FsLocalizationPlugin.dll"));
             var customEntries = new List<CustomModEntry>
@@ -1089,11 +1142,11 @@ namespace Bf1ModBuilder
             WriteFbmod(
                 outPath,
                 gameHead,
-                "4-Class V-Key Clone Arsenal (100% Bot-Safe + Instant In-Game Switching)",
+                "4-Class V-Key Clone Arsenal (Bot-Safe + Smokeless AT FX + Martini Pinpoint Hipfire)",
                 "NieRMHY",
                 "Gameplay",
-                "2.1",
-                "Press V in-game (native CloneWeapon Slot 4, same mechanism as BAR M1918A2 / Burton / General Liu) to toggle between 100% Vanilla (Slot 0) and Super Mod Mode (Slot 4). Bots NEVER press V and NEVER auto-switch on empty mag, guaranteeing zero bot leakage even when bots wear skins. Switch any of the 8 renamed weapon variants directly in the in-game deploy menu!",
+                "2.2",
+                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). Features pinpoint zero-spread Martini-Henry hipfire crosshair, 75mm-grade AP direct damage (280/320) + high-blast demolition (180/220), and custom smokeless AT Grenade Fireball FX with zero lingering smoke.",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified,
                 customEntries);
