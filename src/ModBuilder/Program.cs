@@ -145,7 +145,8 @@ namespace Bf1ModBuilder
             Console.WriteLine("\n=== 构建 Mod 1: BF1-Airburst-Frag-40-Pro.fbmod ===");
             var modified = new List<ModEntry>();
 
-            // 1. mortar_airburst: 40 pure airburst shells, ~210m range (InitialSpeed.z = 75), 10 deg wide spread, 99 ammo + 1s replenish
+            // 1. mortar_airburst: 40 pure airburst shells, ~228m range (InitialSpeed.z = 78 -> matches AimArtillery 300m/scale-75 preset in exact vanilla 3.1x ratio),
+            //    tightened 4 deg spread (centered on minimap marker instead of 10 deg off-center scatter), 99 ammo + 1s replenish
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_airburst";
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
@@ -155,13 +156,13 @@ namespace Bf1ModBuilder
                 foreach (string dname in new[] { "StandDispersion", "CrouchDispersion", "ProneDispersion" })
                 {
                     object sub = GetProp(disp, dname);
-                    SetProp(sub, "MinAngle", 10.0f);
-                    SetProp(sub, "MaxAngle", 10.0f);
+                    SetProp(sub, "MinAngle", 4.0f);
+                    SetProp(sub, "MaxAngle", 4.0f);
                 }
 
                 object shot = GetProp(ffd, "Shot");
                 object initSpd = GetProp(shot, "InitialSpeed");
-                SetProp(initSpd, "z", 75.0f); // (75 * 1.3)^2 / 45 ≈ 211m range
+                SetProp(initSpd, "z", 78.0f); // (78 * 1.3)^2 / 45 ≈ 228.5m max range (fits cleanly inside AimArtillery Index 1 = 300m / scale 75!)
                 SetProp(shot, "NumberOfBulletsPerShell", 40);
 
                 object fireLogic = GetProp(ffd, "FireLogic");
@@ -174,10 +175,10 @@ namespace Bf1ModBuilder
                 SetProp(ammo, "AutoReplenishDelay", 1.0f);
 
                 modified.Add(new ModEntry { AssetName = name, Asset = asset });
-                Console.WriteLine("  [+] " + name + ": 40发纯空爆破片, InitialSpeed.z=75 (~211m), 扩散=10°, 备弹=99");
+                Console.WriteLine("  [+] " + name + ": 40发纯空爆破片, InitialSpeed.z=78 (~228m), 扩散=4°(落点居中校准), 备弹=99");
             }
 
-            // 2. mortar_projectile_airburst: longer TimeToLive for 210m arc + bigger frag blast radius + no self damage
+            // 2. mortar_projectile_airburst: longer TimeToLive for 228m arc + bigger frag blast radius + no self damage
             {
                 string name = "gameplay/gadgets/support/mortar/mortar_projectile_airburst";
                 EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
@@ -198,6 +199,103 @@ namespace Bf1ModBuilder
 
                 modified.Add(new ModEntry { AssetName = name, Asset = asset });
                 Console.WriteLine("  [+] " + name + ": TimeToLive=25s, Blast=85dmg (Inner=8m / Outer=15m), 防自伤");
+            }
+
+            // 2b. mortar_smoke_firing & mortar_projectile_smoke: keep Smoke secondary slot synced with 228m range & 300m minimap
+            {
+                string name = "gameplay/gadgets/support/mortar/mortar_smoke_firing";
+                EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
+                object ffd = asset.Objects.First(o => o.GetType().Name == "FiringFunctionData");
+                object shot = GetProp(ffd, "Shot");
+                object initSpd = GetProp(shot, "InitialSpeed");
+                SetProp(initSpd, "z", 78.0f);
+                modified.Add(new ModEntry { AssetName = name, Asset = asset });
+                Console.WriteLine("  [+] " + name + ": 烟雾弹初速同步 z=78 (~228m)");
+            }
+            {
+                string name = "gameplay/gadgets/support/mortar/mortar_projectile_smoke";
+                EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
+                object proj = asset.Objects.FirstOrDefault(o => o.GetType().Name == "BulletEntityData" || o.GetType().Name == "GrenadeEntityData" || o.GetType().Name == "ProjectileEntityData");
+                if (proj != null)
+                {
+                    SetProp(proj, "TimeToLive", 25.0f);
+                    modified.Add(new ModEntry { AssetName = name, Asset = asset });
+                    Console.WriteLine("  [+] " + name + ": TimeToLive=25s");
+                }
+            }
+
+            // 2c. indirectfire_mortar: keep MinAngle=0.2 (so minimap center Hit Icon stays crisp & visible) with faster reticle convergence
+            {
+                string name = "gameplay/gadgets/support/mortar/indirectfire_mortar";
+                EbxAsset asset = am.GetEbx(am.GetEbxEntry(name));
+                object ifd = asset.Objects.First(o => o.GetType().Name == "IndirectFireWeaponData");
+                object idisp = GetProp(ifd, "Dispersion");
+                SetProp(idisp, "MinAngle", 0.2f);
+                SetProp(idisp, "MaxAngle", 3.5f);
+                SetProp(idisp, "DispersionFiring", 1.0f);
+                SetProp(idisp, "DispersionDeployment", 0.2f);
+                SetProp(idisp, "DecreasePerSecond", 2.0f);
+                modified.Add(new ModEntry { AssetName = name, Asset = asset });
+                Console.WriteLine("  [+] " + name + ": 小地图准星快速收敛 (Min=0.2°/Max=3.5°, 保持中心红点清晰)");
+            }
+
+            // 2d. mortar_deployed & mortar_deployed_preview: switch AimArtillery preset Index 3 (125m / scale 30 -> clips reticle!)
+            //     to Index 1 (300m range bar / scale 75, same as Armored Train) + raise overhead follow camera height 70 -> 105m
+            foreach (string mdName in new[] { "gameplay/gadgets/support/mortar/mortar_deployed", "gameplay/gadgets/support/mortar/mortar_deployed_preview" })
+            {
+                EbxAsset asset = am.GetEbx(am.GetEbxEntry(mdName));
+                bool isPreview = mdName.EndsWith("_preview", StringComparison.OrdinalIgnoreCase);
+
+                object iface = asset.Objects.First(o => o.GetType().Name == "InterfaceDescriptorData");
+                IList fields = (IList)GetProp(iface, "Fields");
+                int patchedFields = 0;
+                for (int i = 0; i < fields.Count; i++)
+                {
+                    object f = fields[i];
+                    string fname = "" + GetProp(f, "Name");
+                    if (fname == "0xf79143d0")
+                    {
+                        SetProp(f, "Value", (CString)"Int32 1");
+                        fields[i] = f;
+                        patchedFields++;
+                    }
+                    else if (fname == "0xf79143d5")
+                    {
+                        SetProp(f, "Value", (CString)"LinearTransform ((0.99,0,0),(0,1,0),(0,0,0.99),(1,105,1))");
+                        fields[i] = f;
+                        patchedFields++;
+                    }
+                    else if (fname == "0xf79143d6")
+                    {
+                        SetProp(f, "Value", (CString)"Float32 28");
+                        fields[i] = f;
+                        patchedFields++;
+                    }
+                    else if (!isPreview && fname == "0xf79143d4")
+                    {
+                        SetProp(f, "Value", (CString)"Float32 4.5");
+                        fields[i] = f;
+                        patchedFields++;
+                    }
+                }
+                if (patchedFields < 3)
+                    throw new InvalidOperationException("未在 " + mdName + " 中找到完整的 AimArtillery 参数字段 (patched=" + patchedFields + ")");
+
+                int patchedFrc = 0;
+                foreach (object frc in asset.Objects.Where(o => o.GetType().Name == "FloatRangeConverterEntityData"))
+                {
+                    string realm = "" + GetProp(frc, "Realm");
+                    float outEnd = Convert.ToSingle(GetProp(frc, "OutEnd"));
+                    if (realm == "Realm_Client" && Math.Abs(outEnd - 70.0f) < 1.0f)
+                    {
+                        SetProp(frc, "OutStart", 12.0f);
+                        SetProp(frc, "OutEnd", 105.0f);
+                        patchedFrc++;
+                    }
+                }
+
+                modified.Add(new ModEntry { AssetName = mdName, Asset = asset });
+                Console.WriteLine("  [+] " + mdName + ": 小地图档位 Int32 3(125m/缩放30) -> Int32 1(300m/缩放75), 俯视镜头 70m -> 105m (fields=" + patchedFields + ", frc=" + patchedFrc + ")");
             }
 
             // 3. mortar gadget deploy: 45s -> 1s ultra-fast redeploy cooldown + 99 deploy charges
@@ -241,8 +339,8 @@ namespace Bf1ModBuilder
                 "Airburst Mortar 40 Frag Pro (Long Range + Wide Spread + 1s CD)",
                 "NieRMHY (based on maniac1um/BF1-MODS)",
                 "Gameplay",
-                "2.0",
-                "Pure 40-round Airburst Frag salvo (no incendiary), ~210m range, 10 deg wide spread, 8m/15m blast radius, 99 rounds, and 1s ultra-fast deploy cooldown.",
+                "2.1",
+                "Pure 40-round Airburst Frag salvo (no incendiary), ~228m range calibrated to 300m/scale-75 minimap & HUD gauge (zero ClipToEdge), centered 4 deg spread + 8m/15m blast radius, 99 rounds, and 1s ultra-fast deploy cooldown.",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified);
         }
