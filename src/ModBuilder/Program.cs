@@ -83,10 +83,11 @@ namespace Bf1ModBuilder
         public Dictionary<uint, string> ExpectedLocStrings; // optional: for VerifyFbmod live round-trip decode check
     }
 
-    internal sealed class SkinPresetSpec
+    internal sealed class VariantClonePresetSpec
     {
-        public string SkinUnlockName;       // UnlockAsset basename, e.g. U_MartiniHenry_Battlepacks_Royal_T3S1
-        public string NameSid;              // Localization SID, e.g. ID_P_SKIN_NAME_U_MARTINIHENRY_BATTLEPACKS_ROYAL_T3S1
+        public string WeaponUnlockAsset;    // e.g. "xpack2/gameplay/weapons/maximsmg/u_maximsmg"
+        public string CloneUnlockAsset;     // Unused dual-bundle UnlockAssetBase applied ONLY when player presses V (Slot 4)
+        public string WeaponNameSid;        // e.g. "ID_P_WNAME_MAXIMSMG"
         public string DisplayNameZh;        // Traditional Chinese (fs_zh_loc)
         public string DisplayNameEn;        // English (fs_us_loc)
         public bool KeepBoltReload;
@@ -116,11 +117,13 @@ namespace Bf1ModBuilder
         public float TimeToLiveOverride;
     }
 
-    internal sealed class SkinGatedWeaponSpec
+    internal sealed class CloneGatedWeaponSpec
     {
         public string Label;
         public string WeaponAsset;
-        public SkinPresetSpec[] Presets;
+        public bool ClearFireLogicToggle;   // Clear FireLogicTypeArray (e.g. Fedorov) so V key triggers SwitchToCloneWeaponOnInput
+        public bool ClearZeroingModes;      // Clear WeaponZeroingModifier modes (e.g. Martini-Henry, like M1903 Pedersen) so V key triggers SwitchToCloneWeaponOnInput
+        public VariantClonePresetSpec[] Variants;
     }
 
     internal static class BuilderRunner
@@ -638,7 +641,7 @@ namespace Bf1ModBuilder
 
         private static List<CustomModEntry> BuildExplosiveArsenal(AssetManager am, string frostyDir, uint gameHead, string outPath)
         {
-            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.0 皮肤绑定多形态 + 原皮100%原版防Bot + 繁中/英文皮肤改名) ===");
+            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.1 按V键克隆双态 + 局内8变体秒切 + 100%防Bot触发) ===");
 
             // Build bullet-guid -> asset lookup inside weaponsbundlecommon so each weapon clones its exact vanilla ballistics
             var bulletByGuid = new Dictionary<Guid, EbxAssetEntry>();
@@ -652,36 +655,26 @@ namespace Bf1ModBuilder
                 catch { }
             }
 
-            // Build UnlockAsset basename -> ExportedGuid lookup for Battlepack skins of our 4 weapons
-            var skinUnlockGuids = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
-            foreach (EbxAssetEntry e in am.EnumerateEbx("UnlockAsset").Where(x => x.Name.IndexOf("battlepacks", StringComparison.OrdinalIgnoreCase) >= 0))
-            {
-                string bn = Path.GetFileName(e.Name);
-                if (bn.StartsWith("U_MaximSMG_", StringComparison.OrdinalIgnoreCase) ||
-                    bn.StartsWith("U_FedorovAvtomat_", StringComparison.OrdinalIgnoreCase) ||
-                    bn.StartsWith("U_BrowningM1917_", StringComparison.OrdinalIgnoreCase) ||
-                    bn.StartsWith("U_MartiniHenry_", StringComparison.OrdinalIgnoreCase))
-                {
-                    EbxAsset ua = am.GetEbx(e);
-                    AssetClassGuid ig = (AssetClassGuid)GetProp(ua.RootObject, "__InstanceGuid");
-                    skinUnlockGuids[bn] = ig.ExportedGuid;
-                }
-            }
+            // Two unused Singleplayer campaign UnlockAssets verified in BOTH bundles 5 & 1818 (never equipped by MP players or Bots!)
+            const string CloneUnlockA = "gameplay/weapons/sidearms/lancasterhowdah/u_lancasterhowdah_sp_anzac";
+            const string CloneUnlockB = "gameplay/weapons/singleaction/winchesterm1895/u_winchesterm1895_sp_rebel";
+            const int InputConceptFireModeV = -1145593149; // Native BF1 'V' key used by BAR M1918A2, General Liu, Burton LMR, M1903 Experimental
 
             var weaponSpecs = new[]
             {
-                new SkinGatedWeaponSpec
+                new CloneGatedWeaponSpec
                 {
-                    Label = "突击兵 · SMG 08/18 (原皮100%原版给Bot，3个传说金皮切换3种形态)",
+                    Label = "突击兵 · SMG 08/18 (Slot 0 100%原版防Bot；按V切换超能态，局内切变体换流派)",
                     WeaponAsset = "xpack2/gameplay/weapons/maximsmg/maximsmg",
-                    Presets = new[]
+                    Variants = new[]
                     {
-                        new SkinPresetSpec
+                        new VariantClonePresetSpec
                         {
-                            SkinUnlockName = "U_MaximSMG_Battlepacks_Faberge_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_MAXIMSMG_BATTLEPACKS_FABERGE_T3S1",
-                            DisplayNameZh = "馮·克魯克 [無限輕爆]",
-                            DisplayNameEn = "Von Kluck [Inf Light HE]",
+                            WeaponUnlockAsset = "xpack2/gameplay/weapons/maximsmg/u_maximsmg",
+                            CloneUnlockAsset = CloneUnlockA,
+                            WeaponNameSid = "ID_P_WNAME_MAXIMSMG",
+                            DisplayNameZh = "SMG 08/18 原廠 [V:無限輕爆]",
+                            DisplayNameEn = "SMG 08/18 Factory [V:Light HE]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
                             HasExplosion = true,
                             BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
@@ -690,21 +683,13 @@ namespace Bf1ModBuilder
                             MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
                             FxFileGuid = FxMiniFile, FxClassGuid = FxMiniClass
                         },
-                        new SkinPresetSpec
+                        new VariantClonePresetSpec
                         {
-                            SkinUnlockName = "U_MaximSMG_Battlepacks_Y201_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_MAXIMSMG_BATTLEPACKS_Y201_T3S1",
-                            DisplayNameZh = "巴赫馬奇 [無限實彈]",
-                            DisplayNameEn = "Bakhmach [Inf Pure]",
-                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
-                            HasExplosion = false
-                        },
-                        new SkinPresetSpec
-                        {
-                            SkinUnlockName = "U_MaximSMG_Battlepacks_Y201_T3S2",
-                            NameSid = "ID_P_SKIN_NAME_U_MAXIMSMG_BATTLEPACKS_Y201_T3S2",
-                            DisplayNameZh = "菲力克斯穆勒 [重爆拆牆]",
-                            DisplayNameEn = "Felixmüller [Heavy Demo]",
+                            WeaponUnlockAsset = "xpack2/gameplay/weapons/maximsmg/u_maximsmg_wep_accuracy",
+                            CloneUnlockAsset = CloneUnlockB,
+                            WeaponNameSid = "ID_P_WNAME_MAXIMSMG_ACC",
+                            DisplayNameZh = "SMG 08/18 瞄準鏡 [V:重爆拆牆]",
+                            DisplayNameEn = "SMG 08/18 Optical [V:Heavy Demo]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
                             HasExplosion = true,
                             BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (NeverPenetrate + Tank AP + Wall Demo)
@@ -715,18 +700,20 @@ namespace Bf1ModBuilder
                         }
                     }
                 },
-                new SkinGatedWeaponSpec
+                new CloneGatedWeaponSpec
                 {
-                    Label = "医疗兵 · Fedorov Avtomat 费德洛夫 (原皮100%原版给Bot，3个传说金皮切换3种形态)",
+                    Label = "医疗兵 · Fedorov Avtomat 费德洛夫 (Slot 0 100%原版防Bot；按V切换超能态)",
                     WeaponAsset = "xpack2/gameplay/weapons/fedorovavtomat/fedorovavtomat",
-                    Presets = new[]
+                    ClearFireLogicToggle = true,
+                    Variants = new[]
                     {
-                        new SkinPresetSpec
+                        new VariantClonePresetSpec
                         {
-                            SkinUnlockName = "U_FedorovAvtomat_Battlepacks_Faberge_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_FEDOROVAVTOMAT_BATTLEPACKS_FABERGE_T3S1",
-                            DisplayNameZh = "克倫斯基 [無限輕爆]",
-                            DisplayNameEn = "The Kerensky [Inf Light HE]",
+                            WeaponUnlockAsset = "xpack2/gameplay/weapons/fedorovavtomat/u_fedorovavtomat_wep_trench",
+                            CloneUnlockAsset = CloneUnlockA,
+                            WeaponNameSid = "ID_P_WNAME_FEDOROV_TRENCH",
+                            DisplayNameZh = "費德洛夫 壕溝戰 [V:無限輕爆]",
+                            DisplayNameEn = "Fedorov Trench [V:Light HE]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = false,
                             HasExplosion = true,
                             BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
@@ -735,21 +722,13 @@ namespace Bf1ModBuilder
                             MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
                             FxFileGuid = FxSmallFile, FxClassGuid = FxSmallClass
                         },
-                        new SkinPresetSpec
+                        new VariantClonePresetSpec
                         {
-                            SkinUnlockName = "U_FedorovAvtomat_Battlepacks_Y201_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_FEDOROVAVTOMAT_BATTLEPACKS_Y201_T3S1",
-                            DisplayNameZh = "默勒謝什蒂 [無限實彈]",
-                            DisplayNameEn = "Marasti [Inf Pure]",
-                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = false,
-                            HasExplosion = false
-                        },
-                        new SkinPresetSpec
-                        {
-                            SkinUnlockName = "U_FedorovAvtomat_Battlepacks_Y201_T3S2",
-                            NameSid = "ID_P_SKIN_NAME_U_FEDOROVAVTOMAT_BATTLEPACKS_Y201_T3S2",
-                            DisplayNameZh = "奧伊圖茲 [重爆拆牆]",
-                            DisplayNameEn = "Oituz [Heavy Demo]",
+                            WeaponUnlockAsset = "xpack2/gameplay/weapons/fedorovavtomat/u_fedorovavtomat_wep_range",
+                            CloneUnlockAsset = CloneUnlockB,
+                            WeaponNameSid = "ID_P_WNAME_FEDOROV_RANGE",
+                            DisplayNameZh = "費德洛夫 瞄準鏡 [V:重爆拆牆]",
+                            DisplayNameEn = "Fedorov Optical [V:Heavy Demo]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = false,
                             HasExplosion = true,
                             BulletMaterialPacked = 1007779840u,    // Heavy AP Shell
@@ -760,18 +739,19 @@ namespace Bf1ModBuilder
                         }
                     }
                 },
-                new SkinGatedWeaponSpec
+                new CloneGatedWeaponSpec
                 {
-                    Label = "支援兵 · M1917 MG 勃朗宁 (原皮100%原版给Bot，4个传说金皮切换4种形态含单兵防空高射炮)",
+                    Label = "支援兵 · M1917 MG 勃朗宁 (Slot 0 100%原版防Bot；轻量化按V轻爆，望远镜按V防空高射)",
                     WeaponAsset = "xpack3/gameplay/weapons/browningm1917/browningm1917",
-                    Presets = new[]
+                    Variants = new[]
                     {
-                        new SkinPresetSpec
+                        new VariantClonePresetSpec
                         {
-                            SkinUnlockName = "U_BrowningM1917_Battlepacks_MQT_PP",
-                            NameSid = "ID_P_SKIN_NAME_U_BROWNINGM1917_BATTLEPACKS_MQT_PP",
-                            DisplayNameZh = "逐步升級 [無限輕爆]",
-                            DisplayNameEn = "An Escalation [Inf Light HE]",
+                            WeaponUnlockAsset = "xpack3/gameplay/weapons/browningm1917/u_browningm1917",
+                            CloneUnlockAsset = CloneUnlockA,
+                            WeaponNameSid = "ID_P_WNAME_BROWNINGM1917",
+                            DisplayNameZh = "M1917 輕量化 [V:無限輕爆]",
+                            DisplayNameEn = "M1917 Low Weight [V:Light HE]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
                             HasExplosion = true,
                             BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
@@ -780,35 +760,13 @@ namespace Bf1ModBuilder
                             MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
                             FxFileGuid = FxMiniFile, FxClassGuid = FxMiniClass
                         },
-                        new SkinPresetSpec
+                        new VariantClonePresetSpec
                         {
-                            SkinUnlockName = "U_BrowningM1917_Battlepacks_MQT_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_BROWNINGM1917_BATTLEPACKS_MQT_T3S1",
-                            DisplayNameZh = "山米 [無限實彈]",
-                            DisplayNameEn = "The Sammie [Inf Pure]",
-                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
-                            HasExplosion = false
-                        },
-                        new SkinPresetSpec
-                        {
-                            SkinUnlockName = "U_BrowningM1917_Battlepacks_Y201_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_BROWNINGM1917_BATTLEPACKS_Y201_T3S1",
-                            DisplayNameZh = "阿莫斯‧懷德 [重爆拆牆]",
-                            DisplayNameEn = "Amos Wilder [Heavy Demo]",
-                            MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
-                            HasExplosion = true,
-                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell
-                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition
-                            BlastDamage = 95.0f, InnerBlastRadius = 2.2f, BlastRadius = 5.0f, BlastImpulse = 800.0f,
-                            MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
-                            FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
-                        },
-                        new SkinPresetSpec
-                        {
-                            SkinUnlockName = "U_BrowningM1917_Battlepacks_Y201_T3S2",
-                            NameSid = "ID_P_SKIN_NAME_U_BROWNINGM1917_BATTLEPACKS_Y201_T3S2",
-                            DisplayNameZh = "集合點 [防空高射]",
-                            DisplayNameEn = "Rendezvous [AA Flak]",
+                            WeaponUnlockAsset = "xpack3/gameplay/weapons/browningm1917/u_browningm1917_wep_suppression",
+                            CloneUnlockAsset = CloneUnlockB,
+                            WeaponNameSid = "ID_P_WNAME_BROWNINGM1917_TELESCOPIC",
+                            DisplayNameZh = "M1917 望遠瞄具 [V:防空高射]",
+                            DisplayNameEn = "M1917 Telescopic [V:AA Flak]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
                             HasExplosion = true,
                             BulletMaterialPacked = 1125220352u,    // AA Rocket Bullet (NeverPenetrate=True on soldiers)
@@ -824,18 +782,20 @@ namespace Bf1ModBuilder
                         }
                     }
                 },
-                new SkinGatedWeaponSpec
+                new CloneGatedWeaponSpec
                 {
-                    Label = "侦察兵 · Martini-Henry 马提尼-亨利 (原皮100%原版给Bot，3个传说金皮全零下坠指哪打哪)",
+                    Label = "侦察兵 · Martini-Henry 马提尼-亨利 (Slot 0 100%原版防Bot；按V零下坠穿甲拆墙/234mm攻城)",
                     WeaponAsset = "gameplay/weapons/singleaction/martinihenry/martinihenry",
-                    Presets = new[]
+                    ClearZeroingModes = true,
+                    Variants = new[]
                     {
-                        new SkinPresetSpec
+                        new VariantClonePresetSpec
                         {
-                            SkinUnlockName = "U_MartiniHenry_Battlepacks_Royal_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_MARTINIHENRY_BATTLEPACKS_ROYAL_T3S1",
-                            DisplayNameZh = "馬索科 [穿甲拆牆]",
-                            DisplayNameEn = "The Massoko [AP Demo]",
+                            WeaponUnlockAsset = "gameplay/weapons/singleaction/martinihenry/u_martinihenry",
+                            CloneUnlockAsset = CloneUnlockA,
+                            WeaponNameSid = "ID_P_WNAME_MARTINIHENRY",
+                            DisplayNameZh = "馬提尼·亨利 步兵 [V:穿甲拆牆]",
+                            DisplayNameEn = "Martini-Henry Inf [V:AP Demo]",
                             KeepBoltReload = true, MagCapacity = 1, NumMagazines = 200,
                             LaserHitscan = true, HitscanSpeed = 3500.0f,
                             HasExplosion = true,
@@ -846,12 +806,13 @@ namespace Bf1ModBuilder
                             MaxOcclusionRadius = 1.5f, CameraShockwaveRadius = 2.0f,
                             FxFileGuid = FxAtFile, FxClassGuid = FxAtClass
                         },
-                        new SkinPresetSpec
+                        new VariantClonePresetSpec
                         {
-                            SkinUnlockName = "U_MartiniHenry_Battlepacks_Night_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_MARTINIHENRY_BATTLEPACKS_NIGHT_T3S1",
-                            DisplayNameZh = "燃燒彈 [234mm攻城]",
-                            DisplayNameEn = "The Flaming Bullet [234mm Siege]",
+                            WeaponUnlockAsset = "gameplay/weapons/singleaction/martinihenry/u_martinihenry_wep_longrange",
+                            CloneUnlockAsset = CloneUnlockB,
+                            WeaponNameSid = "ID_P_WNAME_MARTINIHENRY_LONG",
+                            DisplayNameZh = "馬提尼·亨利 狙擊手 [V:234mm攻城]",
+                            DisplayNameEn = "Martini-Henry Sniper [V:234mm Siege]",
                             KeepBoltReload = true, MagCapacity = 1, NumMagazines = 200,
                             LaserHitscan = true, HitscanSpeed = 3500.0f,
                             HasExplosion = true,
@@ -861,31 +822,12 @@ namespace Bf1ModBuilder
                             BlastDamage = 160.0f, InnerBlastRadius = 4.5f, BlastRadius = 10.0f, BlastImpulse = 2500.0f,
                             MaxOcclusionRadius = 2.0f, CameraShockwaveRadius = 2.5f,
                             FxFileGuid = FxDynamiteFile, FxClassGuid = FxDynamiteClass
-                        },
-                        new SkinPresetSpec
-                        {
-                            SkinUnlockName = "U_MartiniHenry_Battlepacks_Hunter_T3S1",
-                            NameSid = "ID_P_SKIN_NAME_U_MARTINIHENRY_BATTLEPACKS_HUNTER_T3S1",
-                            DisplayNameZh = "獵犬 [防空近炸]",
-                            DisplayNameEn = "The Bloodhound [AA Flak]",
-                            KeepBoltReload = true, MagCapacity = 1, NumMagazines = 200,
-                            LaserHitscan = true, HitscanSpeed = 3500.0f,
-                            HasExplosion = true,
-                            BulletMaterialPacked = 1125220352u,    // AA Rocket Bullet (NeverPenetrate=True on soldiers)
-                            ExplosionMaterialPacked = 958496768u,  // AA Flak (huge AA damage vs planes/airships, 0.1x vs soldier -> 50 blast + 75 direct)
-                            DirectDamageOverride = 150.0f, ImpactImpulseOverride = 1200.0f,
-                            BlastDamage = 500.0f, InnerBlastRadius = 10.0f, BlastRadius = 15.0f, BlastImpulse = 400.0f,
-                            MaxOcclusionRadius = 2.0f, CameraShockwaveRadius = 1.0f,
-                            FxFileGuid = FxAaFlakFile, FxClassGuid = FxAaFlakClass,
-                            HasVehicleDetonation = true,
-                            VehicleDetonationRadius = 4.5f,
-                            VehicleDetonationActivationDelay = 0.008f, // ~28m safety at 3500m/s
-                            DetonateOnTimeout = false
                         }
                     }
                 }
             };
 
+            Type wmdType = TypeLibrary.GetType("WeaponModifierData");
             Type wfdModType = TypeLibrary.GetType("WeaponFiringDataModifier");
             Type dispModType = TypeLibrary.GetType("WeaponDispersionModifier");
 
@@ -893,7 +835,7 @@ namespace Bf1ModBuilder
             var zhRenames = new Dictionary<string, string>();
             var enRenames = new Dictionary<string, string>();
 
-            foreach (SkinGatedWeaponSpec wSpec in weaponSpecs)
+            foreach (CloneGatedWeaponSpec wSpec in weaponSpecs)
             {
                 EbxAssetEntry entry = am.GetEbxEntry(wSpec.WeaponAsset);
                 if (entry == null)
@@ -902,42 +844,70 @@ namespace Bf1ModBuilder
                 EbxAsset weaponAsset = am.GetEbx(entry);
                 object swd = weaponAsset.Objects.First(o => o.GetType().Name == "SoldierWeaponData");
 
-                // Grab the EXACT vanilla MP base WeaponFiringData (left 100% untouched for NoSkin / Bots!)
+                // Enable V-key Clone Weapon toggle on SoldierWeaponData while keeping Slot 0 100% vanilla for Bots!
+                SetProp(swd, "SwitchToCloneWeaponOnInput", InputConceptFireModeV);
+                SetProp(swd, "SwitchToCloneWhenOutOfAmmo", false); // Critical: Bots running empty NEVER auto-switch to Clone!
+                SetProp(swd, "RedeployWhenSwitchingWeaponStates", true);
+                SetProp(swd, "CopyCloneWeaponAmmo", false);        // Independent ammo pool -> instant HUD ammo jump confirms V-mode!
+                SetProp(swd, "CopyCloneWeaponMags", false);
+
+                // Grab the EXACT vanilla MP base WeaponFiringData (Slot 0 stays vanilla!)
                 PointerRef baseWfPr = (PointerRef)GetProp(swd, "WeaponFiring");
                 if (baseWfPr.Type != PointerRefType.Internal || baseWfPr.Internal == null)
                     throw new InvalidOperationException("武器基础 WeaponFiring 不是 Internal 对象: " + wSpec.WeaponAsset);
                 object baseWfd = baseWfPr.Internal;
+                SetProp(baseWfd, "AltDeployTime", 0.2f); // Snappy 0.2s toggle
 
-                // Grab template WeaponShotModifier / WeaponZeroingModifier if this weapon uses LaserHitscan presets (e.g. Martini-Henry Sniper override)
+                // Free the V key if vanilla weapon uses V for Single-Fire toggle (Fedorov) or Zeroing (Martini-Henry)
+                if (wSpec.ClearFireLogicToggle)
+                {
+                    object baseFfd = ((PointerRef)GetProp(baseWfd, "PrimaryFire")).Internal;
+                    object baseFl = GetProp(baseFfd, "FireLogic");
+                    IList flArr = GetProp(baseFl, "FireLogicTypeArray") as IList;
+                    if (flArr != null) flArr.Clear();
+                }
+                if (wSpec.ClearZeroingModes)
+                {
+                    foreach (object zm in weaponAsset.Objects.Where(o => o.GetType().Name == "WeaponZeroingModifier"))
+                    {
+                        SetProp(zm, "DefaultZeroingDistance", -1.0f);
+                        IList modes = GetProp(zm, "Modes") as IList;
+                        if (modes != null) modes.Clear();
+                    }
+                }
+
+                // Grab template WeaponShotModifier if this weapon uses LaserHitscan presets (e.g. Martini-Henry Sniper Mod[6] override)
                 object templateShotMod = weaponAsset.Objects.FirstOrDefault(o => o.GetType().Name == "WeaponShotModifier");
-                object templateZeroMod = weaponAsset.Objects.FirstOrDefault(o => o.GetType().Name == "WeaponZeroingModifier");
 
                 IList weaponModList = (IList)GetProp(swd, "WeaponModifierData");
                 Console.WriteLine("  [+] " + wSpec.Label);
 
-                foreach (SkinPresetSpec preset in wSpec.Presets)
+                foreach (VariantClonePresetSpec preset in wSpec.Variants)
                 {
-                    if (!skinUnlockGuids.ContainsKey(preset.SkinUnlockName))
-                        throw new InvalidOperationException("找不到皮肤 UnlockAsset: " + preset.SkinUnlockName);
-                    Guid skinGuid = skinUnlockGuids[preset.SkinUnlockName];
+                    // 1. Wire SoldierWeaponUnlockAsset -> AddCloneWeaponToSlot = 4 + UnlockToApplyToCloneWeapon
+                    EbxAssetEntry wuEntry = am.GetEbxEntry(preset.WeaponUnlockAsset);
+                    if (wuEntry == null)
+                        throw new InvalidOperationException("找不到武器 UnlockAsset: " + preset.WeaponUnlockAsset);
+                    EbxAsset wuAsset = am.GetEbx(wuEntry);
 
-                    object targetSkinModData = null;
-                    foreach (object wmd in weaponModList)
-                    {
-                        if ((Guid)GetProp(wmd, "UnlockAssetGuid") == skinGuid)
-                        {
-                            targetSkinModData = wmd;
-                            break;
-                        }
-                    }
-                    if (targetSkinModData == null)
-                        throw new InvalidOperationException("在 " + wSpec.WeaponAsset + " 中未找到皮肤 Modifier 条目: " + preset.SkinUnlockName + " (" + skinGuid + ")");
+                    EbxAssetEntry cuEntry = am.GetEbxEntry(preset.CloneUnlockAsset);
+                    if (cuEntry == null)
+                        throw new InvalidOperationException("找不到克隆标记 UnlockAsset: " + preset.CloneUnlockAsset);
+                    EbxAsset cuAsset = am.GetEbx(cuEntry);
+                    Guid cloneUnlockExpGuid = ((AssetClassGuid)GetProp(cuAsset.RootObject, "__InstanceGuid")).ExportedGuid;
+                    PointerRef cloneUnlockRef = new PointerRef(new EbxImportReference { FileGuid = cuAsset.FileGuid, ClassGuid = cloneUnlockExpGuid });
 
-                    // Clone vanilla WeaponFiringData (and its PrimaryFire FiringFunctionData) exclusively for this skin!
+                    SetProp(wuAsset.RootObject, "AddCloneWeaponToSlot", 4);
+                    SetProp(wuAsset.RootObject, "UnlockToApplyToCloneWeapon", cloneUnlockRef);
+                    modified.Add(new ModEntry { AssetName = preset.WeaponUnlockAsset, Asset = wuAsset });
+
+                    // 2. Clone vanilla WeaponFiringData exclusively for this variant's V-key Clone Mode!
                     object clonedWfd = CloneEbxObjectIntoAsset(baseWfd, weaponAsset, exportObject: false);
+                    SetProp(clonedWfd, "AltDeployTime", 0.2f);
+                    SetProp(clonedWfd, "AltDeployId", -1);
                     PointerRef pfPr = (PointerRef)GetProp(clonedWfd, "PrimaryFire");
                     if (pfPr.Type != PointerRefType.Internal || pfPr.Internal == null)
-                        throw new InvalidOperationException("克隆后的 WeaponFiringData 缺少 PrimaryFire: " + preset.SkinUnlockName);
+                        throw new InvalidOperationException("克隆后的 WeaponFiringData 缺少 PrimaryFire: " + preset.WeaponUnlockAsset);
                     object ffd = pfPr.Internal;
 
                     // Configure Ammo & OverHeat
@@ -962,12 +932,11 @@ namespace Bf1ModBuilder
 
                     object shot = GetProp(ffd, "Shot");
 
-                    // Clone BulletEntityData ONLY if preset modifies explosion, bullet material, hitscan, or AA proximity
                     if (preset.HasExplosion || preset.LaserHitscan || preset.HasVehicleDetonation)
                     {
                         PointerRef origPd = (PointerRef)GetProp(shot, "ProjectileData");
                         if (origPd.Type != PointerRefType.External || !bulletByGuid.ContainsKey(origPd.External.FileGuid))
-                            throw new InvalidOperationException("无法定位武器原始子弹: " + wSpec.WeaponAsset + " -> " + preset.SkinUnlockName);
+                            throw new InvalidOperationException("无法定位武器原始子弹: " + wSpec.WeaponAsset + " -> " + preset.WeaponUnlockAsset);
 
                         EbxAsset origBulletAsset = am.GetEbx(bulletByGuid[origPd.External.FileGuid]);
                         object origBullet = origBulletAsset.Objects.First(o => o.GetType().Name == "BulletEntityData");
@@ -1064,59 +1033,45 @@ namespace Bf1ModBuilder
                         SetProp(ffd, "Shot", shot);
                     }
 
-                    // Attach WeaponFiringDataModifier directly onto this Skin's Modifiers list (keeping its WeaponObjectVariationModifier!)
-                    IList skinModList = (IList)GetProp(targetSkinModData, "Modifiers");
+                    // 3. Append a new WeaponModifierData keyed to cloneUnlockExpGuid at the END of WeaponModifierData!
+                    object cloneWmd = Activator.CreateInstance(wmdType);
+                    SetProp(cloneWmd, "UnlockAssetGuid", cloneUnlockExpGuid);
+                    IList cloneModList = (IList)GetProp(cloneWmd, "Modifiers");
+
                     object wfdMod = Activator.CreateInstance(wfdModType);
                     AssignGuid(wfdMod, weaponAsset, exportObject: false);
                     SetProp(wfdMod, "ApplyOrder", -1);
                     SetProp(wfdMod, "WeaponFiring", new PointerRef(clonedWfd));
                     weaponAsset.AddObject(wfdMod);
-                    skinModList.Add(new PointerRef(wfdMod));
+                    cloneModList.Add(new PointerRef(wfdMod));
 
-                    // For LaserHitscan skins (Martini-Henry), also attach Skin-level WeaponShotModifier, WeaponZeroingModifier, and WeaponDispersionModifier
-                    // so Sniper variant's Mod[6] (440m/s & zeroing pitch) is overridden ONLY when this skin is equipped!
                     if (preset.LaserHitscan)
                     {
                         if (templateShotMod != null)
                         {
-                            object skinShotMod = CloneEbxObjectIntoAsset(templateShotMod, weaponAsset, exportObject: false);
-                            SetProp(skinShotMod, "ApplyOrder", -1);
-                            SetVec3Prop(skinShotMod, "InitialSpeed", 0.0f, 0.0f, preset.HitscanSpeed);
-                            SetVec3Prop(skinShotMod, "InitialDirection", 0.0f, 0.0f, 1.0f);
-                            SetVec3Prop(skinShotMod, "InitialPosition", 0.0f, 0.0f, 0.0f);
-                            SetVec3Prop(skinShotMod, "CameraSpawnOffset", 0.0f, 0.0f, 0.0f);
-                            SetProp(skinShotMod, "NumberOfBulletsPerShell", -1);
-                            skinModList.Add(new PointerRef(skinShotMod));
+                            object cloneShotMod = CloneEbxObjectIntoAsset(templateShotMod, weaponAsset, exportObject: false);
+                            SetProp(cloneShotMod, "ApplyOrder", -1);
+                            SetVec3Prop(cloneShotMod, "InitialSpeed", 0.0f, 0.0f, preset.HitscanSpeed);
+                            SetVec3Prop(cloneShotMod, "InitialDirection", 0.0f, 0.0f, 1.0f);
+                            SetVec3Prop(cloneShotMod, "InitialPosition", 0.0f, 0.0f, 0.0f);
+                            SetVec3Prop(cloneShotMod, "CameraSpawnOffset", 0.0f, 0.0f, 0.0f);
+                            SetProp(cloneShotMod, "NumberOfBulletsPerShell", -1);
+                            cloneModList.Add(new PointerRef(cloneShotMod));
                         }
-                        if (templateZeroMod != null)
-                        {
-                            object skinZeroMod = CloneEbxObjectIntoAsset(templateZeroMod, weaponAsset, exportObject: false);
-                            SetProp(skinZeroMod, "ApplyOrder", -1);
-                            IList modes = GetProp(skinZeroMod, "Modes") as IList;
-                            if (modes != null)
-                            {
-                                for (int mi = 0; mi < modes.Count; mi++)
-                                {
-                                    object mode = modes[mi];
-                                    SetProp(mode, "Pitch", 0.0f);
-                                    SetProp(mode, "Yaw", 0.0f);
-                                    modes[mi] = mode;
-                                }
-                            }
-                            skinModList.Add(new PointerRef(skinZeroMod));
-                        }
-                        object skinDispMod = Activator.CreateInstance(dispModType);
-                        AssignGuid(skinDispMod, weaponAsset, exportObject: false);
-                        SetProp(skinDispMod, "ApplyOrder", -1);
-                        SetProp(skinDispMod, "HorizontalModifier", 0.0f);
-                        SetProp(skinDispMod, "VerticalModifier", 0.0f);
-                        weaponAsset.AddObject(skinDispMod);
-                        skinModList.Add(new PointerRef(skinDispMod));
+                        object cloneDispMod = Activator.CreateInstance(dispModType);
+                        AssignGuid(cloneDispMod, weaponAsset, exportObject: false);
+                        SetProp(cloneDispMod, "ApplyOrder", -1);
+                        SetProp(cloneDispMod, "HorizontalModifier", 0.0f);
+                        SetProp(cloneDispMod, "VerticalModifier", 0.0f);
+                        weaponAsset.AddObject(cloneDispMod);
+                        cloneModList.Add(new PointerRef(cloneDispMod));
                     }
 
-                    zhRenames[preset.NameSid] = preset.DisplayNameZh;
-                    enRenames[preset.NameSid] = preset.DisplayNameEn;
-                    Console.WriteLine("      * 皮肤 " + preset.SkinUnlockName + " -> " + preset.DisplayNameZh + " / " + preset.DisplayNameEn);
+                    weaponModList.Add(cloneWmd);
+
+                    zhRenames[preset.WeaponNameSid] = preset.DisplayNameZh;
+                    enRenames[preset.WeaponNameSid] = preset.DisplayNameEn;
+                    Console.WriteLine("      * 变体 " + Path.GetFileName(preset.WeaponUnlockAsset) + " (Slot 4 Clone) -> " + preset.DisplayNameZh + " / " + preset.DisplayNameEn);
                 }
 
                 modified.Add(new ModEntry { AssetName = wSpec.WeaponAsset, Asset = weaponAsset });
@@ -1129,16 +1084,16 @@ namespace Bf1ModBuilder
                 BuildLocPatchEntry(am, fsLocAsm, "Localization/fs_zh_loc", zhRenames),
                 BuildLocPatchEntry(am, fsLocAsm, "Localization/fs_us_loc", enRenames)
             };
-            Console.WriteLine("  [+] 皮肤改名本地化差异包: fs_zh_loc (" + zhRenames.Count + " 词条) + fs_us_loc (" + enRenames.Count + " 词条)");
+            Console.WriteLine("  [+] 武器变体改名本地化差异包: fs_zh_loc (" + zhRenames.Count + " 词条) + fs_us_loc (" + enRenames.Count + " 词条)");
 
             WriteFbmod(
                 outPath,
                 gameHead,
-                "4-Class Multi-Preset Skin Arsenal (Bot-Safe + Renamed Skins)",
+                "4-Class V-Key Clone Arsenal (100% Bot-Safe + Instant In-Game Switching)",
                 "NieRMHY",
                 "Gameplay",
-                "2.0",
-                "Skin-gated multi-preset arsenal for SMG 08/18, Fedorov Avtomat, M1917 MG, and Martini-Henry. Default NoSkin stays 100% vanilla so Bots get zero mod buffs. Equip renamed Legendary skins in-game to switch between Light HE, Pure Infinite Ball, Heavy AP Demolition, 234mm Siege Crater, and AA Proximity Flak presets (Traditional Chinese & English skin names included).",
+                "2.1",
+                "Press V in-game (native CloneWeapon Slot 4, same mechanism as BAR M1918A2 / Burton / General Liu) to toggle between 100% Vanilla (Slot 0) and Super Mod Mode (Slot 4). Bots NEVER press V and NEVER auto-switch on empty mag, guaranteeing zero bot leakage even when bots wear skins. Switch any of the 8 renamed weapon variants directly in the in-game deploy menu!",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified,
                 customEntries);
@@ -1532,7 +1487,7 @@ namespace Bf1ModBuilder
             }
         }
 
-        private static object CreateExplosiveEntity(EbxAsset targetAsset, SkinPresetSpec spec)
+        private static object CreateExplosiveEntity(EbxAsset targetAsset, VariantClonePresetSpec spec)
         {
             Type expType = TypeLibrary.GetType("VeniceExplosionEntityData");
             object exp = Activator.CreateInstance(expType);
