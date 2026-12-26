@@ -38,10 +38,14 @@
 ## 配套工具（`tools/`）
 
 1. **双模式启动器**（`tools/Start_BF1_Mods.bat` / `tools/Launch_BF1_Mods.ps1`）：
-   - 自动识别 `ModData\` 下所有方案，支持任意单/多 Mod 组合
-   - **模式 1 · 独立服务器模式（`UseDedicatedServer=1`）**：帧率最优，启动后自动打开 `http://127.0.0.1:10721/` 网页换图面板
+   - 自动识别 `ModData\` 下所有方案，支持任意单/多 Mod 组合，内置独立服启动进度提示与引导进程提前退出自动重试
+   - **模式 1 · 独立服务器模式（`UseDedicatedServer=1`）**：帧率最优，自动拉起全图全模式随机轮换并打开增强网页管理面板 `http://127.0.0.1:10722/`
    - **模式 2 · 主菜单自由选图模式（`UseDedicatedServer=0`）**：启动正常进主菜单、自由选图/行动、点「离开」正常退回主菜单
-2. **仅人类玩家无限血量**（`tools/Start_Player_Godmode.bat` / `tools/bf1_player_godmode.py`）：
+2. **全地图全模式随机轮换 + 增强 Web 管理面板**（`tools/bf1_random_rotation.py` / `tools/Start_Random_Rotation_Panel.bat`）：
+   - 动态读取本地 BF1BOT v0.5.1 官方支持的全部 **32 张地图 × 6 种模式 = 134 组有效组合**，绝不产生不支持的组合
+   - 每次启动自动随机开局图与模式（并同步 `config.txt` 默认人机数），每打完一局自动洗牌下一张随机图与模式（防连续重复同图）并填满 32 格全图轮换
+   - 在 `http://127.0.0.1:10722/` 无缝融合原生 `10721` 管理界面，支持直接下拉手动指定任意地图与模式为「下一张（不打断本局）」或「立即切换」，也可随时重抽下一张、立即随机切图或筛选参与随机的模式池；绑定独立服 PID，关服自动退出
+3. **仅人类玩家无限血量**（`tools/Start_Player_Godmode.bat` / `tools/bf1_player_godmode.py`）：
    - 纯内存只锁定人类玩家（按 `config.txt` 的 `Name` 识别，自动排除所有 Bot），**绝不影响 63 个人机被正常击杀**
    - 同时兼容独立服 `-server` 与房主模式；按 `Enter` 暂停/开启，按 `Q` 恢复 100 血退出
 

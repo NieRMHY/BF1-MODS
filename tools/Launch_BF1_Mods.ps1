@@ -144,9 +144,9 @@ function Start-DedicatedPair([string]$game, [string]$dataPath) {
     $stable = 0; $serverId = 0; $port = 0
     for ($attempt = 1; $attempt -le 2; $attempt++) {
         if ($attempt -eq 1) {
-            Write-Host '[1/3] 正在启动本地独立服务器 (-server)...' -ForegroundColor Cyan
+            Write-Host '[1/4] 正在启动本地独立服务器 (-server)...' -ForegroundColor Cyan
         } else {
-            Write-Host '[1/3] 检测到独立服引导进程提前退出，正在自动重试一次...' -ForegroundColor Yellow
+            Write-Host '[1/4] 检测到独立服引导进程提前退出，正在自动重试一次...' -ForegroundColor Yellow
             Start-Sleep -Seconds 2
         }
 
@@ -201,22 +201,72 @@ function Start-DedicatedPair([string]$game, [string]$dataPath) {
     }
     if ($stable -lt 4) { throw '独立服未就绪或启动提前退出，请检查 dedicated.log 及 log\dedicated-console-*.log。' }
 
-    Write-Host "[2/3] 独立服就绪 (PID=$serverId, UDP=$port)，自动打开网页换图面板 http://127.0.0.1:10721/" -ForegroundColor Green
+    Write-Host "[2/4] 独立服就绪 (PID=$serverId, UDP=$port)" -ForegroundColor Green
+
+    $panelUrl = 'http://127.0.0.1:10721/'
+    $randProc = $null
+    $randScript = Join-Path $PSScriptRoot 'bf1_random_rotation.py'
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pythonCmd -and (Test-Path -LiteralPath $randScript -PathType Leaf)) {
+        $readyFile = Join-Path $env:TEMP ("bf1_rand_ready_{0}.json" -f $serverId)
+        Remove-Item -LiteralPath $readyFile -Force -ErrorAction SilentlyContinue
+
+        # Stop any stale random-rotation helper from an earlier run
+        Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -and $_.CommandLine -like '*bf1_random_rotation.py*' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+        Write-Host '[3/4] 正在启动全图全模式随机轮换并抽取随机开局地图...' -ForegroundColor Cyan
+        $pyArgs = @(
+            "`"$randScript`"",
+            '--upstream', 'http://127.0.0.1:10721',
+            '--port', '10722',
+            '--config', "`"$(Join-Path $game 'config.txt')`"",
+            '--server-pid', "$serverId",
+            '--ready-file', "`"$readyFile`""
+        ) -join ' '
+        $randProc = Start-Process -FilePath $pythonCmd.Source -WorkingDirectory $PSScriptRoot -ArgumentList $pyArgs -WindowStyle Hidden -PassThru
+
+        $readyInfo = $null
+        for ($w = 0; $w -lt 35; $w++) {
+            Start-Sleep -Seconds 1
+            if (Test-Path -LiteralPath $readyFile -PathType Leaf) {
+                try {
+                    $readyInfo = Get-Content -LiteralPath $readyFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                    if ($readyInfo.ready) { break }
+                } catch {}
+            }
+            if ($randProc.HasExited) { break }
+        }
+        Remove-Item -LiteralPath $readyFile -Force -ErrorAction SilentlyContinue
+
+        if ($readyInfo -and $readyInfo.ready) {
+            $panelUrl = $readyInfo.url
+            Write-Host ("      已随机开局：{0} / {1}（增强网页管理面板：{2}）" -f $readyInfo.map_zh, $readyInfo.mode_zh, $panelUrl) -ForegroundColor Green
+        } elseif ($randProc -and !$randProc.HasExited) {
+            $panelUrl = 'http://127.0.0.1:10722/'
+            Write-Host "      随机轮换后台运行中，增强管理面板：$panelUrl" -ForegroundColor Yellow
+        } else {
+            Write-Host '      [提示] 随机轮换守护未启动，回退至原生面板 http://127.0.0.1:10721/' -ForegroundColor Yellow
+        }
+    }
+
     if ($ServerOnly) {
-        Write-Host '[ServerOnly] 已验证独立服就绪，跳过客户端启动。' -ForegroundColor Green
+        Write-Host "[ServerOnly] 已验证独立服与随机轮换就绪 ($panelUrl)，跳过客户端启动。" -ForegroundColor Green
         return
     }
-    try { Start-Process 'http://127.0.0.1:10721/' } catch {}
+    try { Start-Process $panelUrl } catch {}
 
-    Write-Host "[3/3] 正在启动游戏客户端并直连本机 127.0.0.1:$port ..." -ForegroundColor Cyan
+    Write-Host "[4/4] 正在启动游戏客户端并直连本机 127.0.0.1:$port ..." -ForegroundColor Cyan
     Start-Process -FilePath $exe -WorkingDirectory $game -ArgumentList ("-Client.ServerIp 127.0.0.1:$port " + $argsData)
 
     Write-Host ''
     Write-Host '================ 操作小贴士 ================' -ForegroundColor Yellow
-    Write-Host '  • 换地图 / 换模式：直接在浏览器 http://127.0.0.1:10721/ 切换，不要点游戏里的「离开」'
-    Write-Host '  • 开启 AI 增强   ：打开 BF1BotAI\BF1BotLauncher.exe 点「一键启用 AI」'
-    Write-Host '  • 仅玩家无限血量 ：运行 玩家无限血量_仅人类生效.bat'
-    Write-Host '  • 正常退出游戏   ：游戏内点「退出到桌面」，再切到独立服黑窗按 Ctrl+C'
+    Write-Host "  • 全图随机与手动选图：直接在浏览器 $panelUrl 操作（已融合原生管理界面）"
+    Write-Host '  • 指定下一张图/模式 ：在右侧「全图随机轮换」卡片选地图与模式 -> 点「设为下一张」或「立即切换」'
+    Write-Host '  • 开启 AI 增强      ：打开 BF1BotAI\BF1BotLauncher.exe 点「一键启用 AI」'
+    Write-Host '  • 仅玩家无限血量    ：运行 玩家无限血量_仅人类生效.bat'
+    Write-Host '  • 正常退出游戏      ：游戏内点「退出到桌面」，再切到独立服黑窗按 Ctrl+C'
     Write-Host '============================================' -ForegroundColor Yellow
 
     $quiet = 0
@@ -267,7 +317,7 @@ $choice = $Mode
 if (!$choice) {
     Write-Host ''
     Write-Host '请选择启动模式：' -ForegroundColor Cyan
-    Write-Host '  [1] 独立服务器模式（性能最佳 · 自动打开网页换图面板，换图不需离开）'
+    Write-Host '  [1] 独立服务器模式（性能最佳 · 全图全模式随机轮换 + 增强网页管理面板）'
     Write-Host '  [2] 主菜单自由选图模式（UseDedicatedServer=0 · 进主菜单/点离开正常退回）'
     Write-Host '  [3] 仅检查环境并退出'
     Write-Host '  [4] 打开 Frosty Mod Manager'
