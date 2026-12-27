@@ -161,6 +161,12 @@ namespace Bf1ModBuilder
         private static readonly Guid EmAaSplinterClass  = new Guid("52dd1f87-532f-4028-a7ed-c4fac46f61c8");
         private static readonly Guid EmAaDistortFile    = new Guid("2522a186-ea98-11e4-a68d-d98a096edadd"); // fx/weapons/aa/em_aaexp_blurdistortion (AA flak FireCircle shockwave distortion, zero smoke!)
         private static readonly Guid EmAaDistortClass   = new Guid("1cd56ad7-6905-ec30-8792-1cf50147ce73");
+        private static readonly Guid EmTripFlamesFile   = new Guid("573ec2ba-cc66-4a06-b59a-4dcc705f2a96"); // fx/weapons/grenades/emitters/em_tripmine_det_flames (Anim_FireLick_04_8x4, 2m HDR 360-deg explosion flames, 0.3s, ZERO smoke!)
+        private static readonly Guid EmTripFlamesClass  = new Guid("59cd82b1-9e8d-40cb-9a2a-bc5b64de688a");
+        private static readonly Guid EmTripShockFile    = new Guid("7d0d98d8-d01e-40b5-bb8e-ad4bc4545ec7"); // fx/weapons/grenades/emitters/em_tripmine_det_distortionshock (8m crisp explosion shockwave ring, 0.25s, ZERO smoke!)
+        private static readonly Guid EmTripShockClass   = new Guid("6a5353fc-ff6c-4639-b02c-2b24c5560d41");
+        private static readonly Guid EmAtDebrisFile     = new Guid("30757884-5fe6-40d0-be6b-8e99cbb68231"); // fx/weapons/grenades/emitters/em_atgrenade_debris (61 glowing hot flying metal shrapnel, ZERO smoke!)
+        private static readonly Guid EmAtDebrisClass    = new Guid("7500e434-2ef4-4417-9a5f-b6e806e652b9");
         private static readonly Guid SndExpAtFile       = new Guid("1405127f-5fd6-4e62-96ed-ae8573bb496c"); // sound/core/explosions/explosion_atgrenade (punchy AT Grenade boom!)
         private static readonly Guid SndExpAtClass      = new Guid("53eace7f-2699-48a7-ab6b-c0e1601c972f");
         private static readonly Guid SndExpAaFlakFile   = new Guid("d3376872-496b-11e4-adcc-a5c98dc7d51f"); // sound/core/explosions/aa_flak/explosion_aa_flak (authentic AA Flak boom!)
@@ -667,7 +673,7 @@ namespace Bf1ModBuilder
 
         private static List<CustomModEntry> BuildExplosiveArsenal(AssetManager am, string frostyDir, uint gameHead, string outPath)
         {
-            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.7 轻爆/防空0拆墙0拆掩体0弹坑+全发射器Enable=True显形火球) ===");
+            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.8 轻爆/防空真无烟爆炸火球焰浪+0拆墙0拆掩体0弹坑) ===");
 
             // Build bullet-guid -> asset lookup inside weaponsbundlecommon so each weapon clones its exact vanilla ballistics
             var bulletByGuid = new Dictionary<Guid, EbxAssetEntry>();
@@ -1121,6 +1127,7 @@ namespace Bf1ModBuilder
                 string fxCleanName = "fx/weapons/grenades/fx_grenade_at_light";
                 EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxCleanName));
                 object eed = fxAsset.Objects.First(o => o.GetType().Name == "EffectEntityData");
+                SetQualityScalable(eed, "MaxActiveInstanceCount", 120);
                 IList comps = (IList)GetProp(eed, "Components");
                 int removedSmoke = 0;
                 int swappedFireball = 0;
@@ -1128,7 +1135,10 @@ namespace Bf1ModBuilder
                 {
                     PointerRef pr = (PointerRef)comps[ci];
                     if (pr.Type != PointerRefType.Internal || pr.Internal == null) continue;
-                    if (pr.Internal.GetType().Name != "EmitterEntityData") continue;
+                    string ctn = pr.Internal.GetType().Name;
+                    if (ctn == "EmitterEntityData" || ctn == "LightEffectEntityData" || ctn == "SoundEffectEntityData")
+                        SetQualityScalable(pr.Internal, "MaxActiveInstanceCount", 120);
+                    if (ctn != "EmitterEntityData") continue;
                     PointerRef emPr = (PointerRef)GetProp(pr.Internal, "Emitter");
                     if (emPr.Type != PointerRefType.External) continue;
                     EbxAssetEntry emEntry = am.GetEbxEntry(emPr.External.FileGuid);
@@ -1153,7 +1163,7 @@ namespace Bf1ModBuilder
                 if (removedSmoke != 1 || swappedFireball != 1)
                     throw new InvalidOperationException("FX_Grenade_AT_Light 去烟尘改造异常: removedSmoke=" + removedSmoke + ", swappedFireball=" + swappedFireball);
                 modified.Add(new ModEntry { AssetName = fxCleanName, Asset = fxAsset });
-                Console.WriteLine("  [+] " + fxCleanName + ": 无烟尘纯净反坦克手雷爆炸特效（保留火球/闪光/火花/碎屑/音效，剔除全部滞留烟尘）");
+                Console.WriteLine("  [+] " + fxCleanName + ": 无烟尘纯净反坦克手雷爆炸特效（保留火球/闪光/火花/碎屑/音效，并发上限升至120防高速连发吞特效，剔除全部滞留烟尘）");
             }
 
             // Customize fx/destruction/gameplay/fx_runner_flare_destruction into a Smokeless AT-Grenade Fireball + Double Huge Flying Sparks
@@ -1252,103 +1262,28 @@ namespace Bf1ModBuilder
                 Console.WriteLine("  [+] " + fxSparkName + ": 反坦克手雷纯净火球+双层巨型飞溅火花特效（强制Enable=True启用0.2s反坦火球 + AT巨型火花1+2 + 50颗金属火花 + 8000强点光 + 反坦音效，Cull=500m，零烟尘）");
             }
 
-            // Customize fx/destruction/gameplay/fx_ammopouch_destruction into Smokeless Rapid-Fire Light HE Flash + Fireball + Sparks
-            // (Used by SMG 08/18 Factory, Fedorov Trench, M1917 Low Weight; leaves vanilla grenades & mortars untouched; ZERO black smoke!)
+            // Customize fx/destruction/gameplay/fx_ammopouch_destruction into Genuine Smokeless Rapid-Fire Explosion
+            // (2m HDR 360-deg tripmine flames + 0.2s AT fireball core + 5m huge AT sparks + 61 glowing hot explosion shrapnel + warm orange PointLight + Explosion_Mini; NO flat muzzleflash sprite, ZERO black smoke!)
             {
                 string fxLightName = "fx/destruction/gameplay/fx_ammopouch_destruction";
                 EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxLightName));
                 object eed = fxAsset.Objects.First(o => o.GetType().Name == "EffectEntityData");
-                SetQualityScalable(eed, "CullDistance", 300.0f);
-                SetQualityScalable(eed, "MaxActiveInstanceCount", 80);
+                SetQualityScalable(eed, "CullDistance", 350.0f);
+                SetQualityScalable(eed, "MaxActiveInstanceCount", 120);
                 SetQualityScalable(eed, "Enable", true);
 
-                IList comps = (IList)GetProp(eed, "Components");
-                int removedSmoke = 0;
-                int swappedFlash = 0;
+                int swappedFlames = 0;
                 int swappedFireball = 0;
                 int swappedSparks = 0;
-                for (int ci = comps.Count - 1; ci >= 0; ci--)
-                {
-                    PointerRef pr = (PointerRef)comps[ci];
-                    if (pr.Type != PointerRefType.Internal || pr.Internal == null) continue;
-                    if (pr.Internal.GetType().Name != "EmitterEntityData") continue;
-                    PointerRef emPr = (PointerRef)GetProp(pr.Internal, "Emitter");
-                    if (emPr.Type != PointerRefType.External) continue;
-                    EbxAssetEntry emEntry = am.GetEbxEntry(emPr.External.FileGuid);
-                    if (emEntry == null) continue;
-                    string emName = emEntry.Name.ToLowerInvariant();
-                    if (emName.Contains("smokethick"))
-                    {
-                        comps.RemoveAt(ci);
-                        removedSmoke++;
-                    }
-                    else if (emName.Contains("metaldebris"))
-                    {
-                        SetProp(pr.Internal, "Emitter", new PointerRef(new EbxImportReference
-                        {
-                            FileGuid = EmAtFireballFile,
-                            ClassGuid = EmAtFireballClass
-                        }));
-                        SetQualityScalable(pr.Internal, "Enable", true);
-                        swappedFireball++;
-                    }
-                    else if (emName.Contains("destruction_explosion"))
-                    {
-                        SetProp(pr.Internal, "Emitter", new PointerRef(new EbxImportReference
-                        {
-                            FileGuid = EmFlashBurstFile,
-                            ClassGuid = EmFlashBurstClass
-                        }));
-                        // CRITICAL: vanilla destruction_explosion emitter has Enable=L/M/H/U=False! Force Enable=True!
-                        SetQualityScalable(pr.Internal, "Enable", true);
-                        swappedFlash++;
-                    }
-                    else if (emName.Contains("destruction_ws_sparks"))
-                    {
-                        SetProp(pr.Internal, "Emitter", new PointerRef(new EbxImportReference
-                        {
-                            FileGuid = EmMetalSparksFile,
-                            ClassGuid = EmMetalSparksClass
-                        }));
-                        SetQualityScalable(pr.Internal, "Enable", true);
-                        swappedSparks++;
-                    }
-                }
-                int tunedLight = 0;
-                foreach (object obj in fxAsset.Objects)
-                {
-                    string tn = obj.GetType().Name;
-                    if (tn == "LightEffectEntityData") { SetProp(obj, "Lifetime", 0.15f); SetQualityScalable(obj, "Enable", true); tunedLight++; }
-                    else if (tn == "PointLightEntityData") { SetProp(obj, "Intensity", 3500.0f); SetProp(obj, "Radius", 8.0f); tunedLight++; }
-                }
-                if (removedSmoke != 1 || swappedFlash != 1 || swappedFireball != 1 || swappedSparks != 1 || tunedLight < 2)
-                    throw new InvalidOperationException("FX_AmmoPouch_Destruction 无黑烟轻爆改造异常: removed=" + removedSmoke + ", flash=" + swappedFlash + ", fireball=" + swappedFireball + ", sparks=" + swappedSparks + ", light=" + tunedLight);
-
-                modified.Add(new ModEntry { AssetName = fxLightName, Asset = fxAsset });
-                Console.WriteLine("  [+] " + fxLightName + ": 连发无黑烟轻爆特效（强制Enable=True启用0.1s橘红闪光 + 0.2s紧凑火球 + 金属火花 + 暖橙点光 + Explosion_Mini，剔除黑烟，Cull=300m）");
-            }
-
-            // Customize fx/destruction/gameplay/fx_bandages_destruction into Smokeless High-Visibility AA Flak Airburst
-            // (Used by M1917 Telescopic AA Flak; replaces vanilla FX_Exp_L_AA's 4 huge black flak smoke clouds while keeping 750m sky visibility & AA Flak boom!)
-            {
-                string fxAaName = "fx/destruction/gameplay/fx_bandages_destruction";
-                EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxAaName));
-                object eed = fxAsset.Objects.First(o => o.GetType().Name == "EffectEntityData");
-                SetQualityScalable(eed, "CullDistance", 750.0f);
-                SetQualityScalable(eed, "MaxActiveInstanceCount", 150);
-                SetQualityScalable(eed, "Enable", true);
-
-                int swappedFireball = 0;
-                int swappedSparks = 0;
-                int swappedSplinter = 0;
-                int swappedDistort = 0;
-                int swappedSound = 0;
+                int swappedDebris = 0;
                 int tunedLight = 0;
                 foreach (object obj in fxAsset.Objects)
                 {
                     string tn = obj.GetType().Name;
                     if (tn == "EmitterEntityData")
                     {
+                        SetQualityScalable(obj, "MaxActiveInstanceCount", 120);
+                        SetQualityScalable(obj, "Enable", true);
                         PointerRef emPr = (PointerRef)GetProp(obj, "Emitter");
                         if (emPr.Type != PointerRefType.External) continue;
                         EbxAssetEntry emEntry = am.GetEbxEntry(emPr.External.FileGuid);
@@ -1356,44 +1291,127 @@ namespace Bf1ModBuilder
                         string emName = emEntry.Name.ToLowerInvariant();
                         if (emName.Contains("smokethick"))
                         {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmTripFlamesFile, ClassGuid = EmTripFlamesClass }));
+                            swappedFlames++;
+                        }
+                        else if (emName.Contains("destruction_explosion"))
+                        {
+                            // Replace disabled vanilla explosion slot with 0.2s dense AT fireball core (NOT flat MuzzleFlash_3p sprite!)
                             SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAtFireballFile, ClassGuid = EmAtFireballClass }));
-                            SetQualityScalable(obj, "Enable", true);
                             swappedFireball++;
+                        }
+                        else if (emName.Contains("destruction_ws_sparks"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAtSparks1File, ClassGuid = EmAtSparks1Class }));
+                            swappedSparks++;
+                        }
+                        else if (emName.Contains("metaldebris"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAtDebrisFile, ClassGuid = EmAtDebrisClass }));
+                            swappedDebris++;
+                        }
+                    }
+                    else if (tn == "SoundEffectEntityData")
+                    {
+                        SetQualityScalable(obj, "MaxActiveInstanceCount", 120);
+                        SetQualityScalable(obj, "Enable", true);
+                    }
+                    else if (tn == "LightEffectEntityData")
+                    {
+                        SetProp(obj, "Lifetime", 0.2f);
+                        SetQualityScalable(obj, "MaxActiveInstanceCount", 120);
+                        SetQualityScalable(obj, "Enable", true);
+                        tunedLight++;
+                    }
+                    else if (tn == "PointLightEntityData")
+                    {
+                        SetProp(obj, "Intensity", 6000.0f);
+                        SetProp(obj, "Radius", 10.0f);
+                        tunedLight++;
+                    }
+                }
+                if (swappedFlames != 1 || swappedFireball != 1 || swappedSparks != 1 || swappedDebris != 1 || tunedLight < 2)
+                    throw new InvalidOperationException("FX_AmmoPouch_Destruction 真无烟爆炸改造异常: flames=" + swappedFlames + ", fireball=" + swappedFireball + ", sparks=" + swappedSparks + ", debris=" + swappedDebris + ", light=" + tunedLight);
+
+                modified.Add(new ModEntry { AssetName = fxLightName, Asset = fxAsset });
+                Console.WriteLine("  [+] " + fxLightName + ": 连发轻爆真无烟爆炸特效（2m 360°爆燃焰浪 + 0.2s反坦火球核心 + 5m巨型爆炸火花 + 61炽热弹片 + 6000强点光 + Explosion_Mini，全并发120，剔除枪口火贴图与全部黑烟）");
+            }
+
+            // Customize fx/destruction/gameplay/fx_bandages_destruction into Genuine Smokeless High-Visibility AA Flak Airburst
+            // (2m HDR 360-deg sky burst flames + 0.2s AT fireball core + 5m huge sky sparks + 8m shockwave distortion ring + AA_Flak boom; NO dark smudges, ZERO black smoke!)
+            {
+                string fxAaName = "fx/destruction/gameplay/fx_bandages_destruction";
+                EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxAaName));
+                object eed = fxAsset.Objects.First(o => o.GetType().Name == "EffectEntityData");
+                SetQualityScalable(eed, "CullDistance", 750.0f);
+                SetQualityScalable(eed, "MaxActiveInstanceCount", 180);
+                SetQualityScalable(eed, "Enable", true);
+
+                int swappedFlames = 0;
+                int swappedFireball = 0;
+                int swappedSparks = 0;
+                int swappedShock = 0;
+                int swappedSound = 0;
+                int tunedLight = 0;
+                foreach (object obj in fxAsset.Objects)
+                {
+                    string tn = obj.GetType().Name;
+                    if (tn == "EmitterEntityData")
+                    {
+                        SetQualityScalable(obj, "MaxActiveInstanceCount", 180);
+                        SetQualityScalable(obj, "Enable", true);
+                        PointerRef emPr = (PointerRef)GetProp(obj, "Emitter");
+                        if (emPr.Type != PointerRefType.External) continue;
+                        EbxAssetEntry emEntry = am.GetEbxEntry(emPr.External.FileGuid);
+                        if (emEntry == null) continue;
+                        string emName = emEntry.Name.ToLowerInvariant();
+                        if (emName.Contains("smokethick"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmTripFlamesFile, ClassGuid = EmTripFlamesClass }));
+                            swappedFlames++;
                         }
                         else if (emName.Contains("canvas"))
                         {
                             SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAtSparks1File, ClassGuid = EmAtSparks1Class }));
-                            SetQualityScalable(obj, "Enable", true);
                             swappedSparks++;
                         }
                         else if (emName.Contains("splinter"))
                         {
-                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAaSplinterFile, ClassGuid = EmAaSplinterClass }));
-                            SetQualityScalable(obj, "Enable", true);
-                            swappedSplinter++;
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmTripShockFile, ClassGuid = EmTripShockClass }));
+                            swappedShock++;
                         }
                         else if (emName.Contains("destruction_explosion"))
                         {
-                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAaDistortFile, ClassGuid = EmAaDistortClass }));
-                            // CRITICAL: vanilla destruction_explosion emitter has Enable=L/M/H/U=False! Force Enable=True!
-                            SetQualityScalable(obj, "Enable", true);
-                            swappedDistort++;
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAtFireballFile, ClassGuid = EmAtFireballClass }));
+                            swappedFireball++;
                         }
                     }
                     else if (tn == "SoundEffectEntityData")
                     {
                         SetProp(obj, "Sound", new PointerRef(new EbxImportReference { FileGuid = SndExpAaFlakFile, ClassGuid = SndExpAaFlakClass }));
+                        SetQualityScalable(obj, "MaxActiveInstanceCount", 180);
                         SetQualityScalable(obj, "Enable", true);
                         swappedSound++;
                     }
-                    else if (tn == "LightEffectEntityData") { SetProp(obj, "Lifetime", 0.2f); SetQualityScalable(obj, "Enable", true); tunedLight++; }
-                    else if (tn == "PointLightEntityData") { SetProp(obj, "Intensity", 5000.0f); SetProp(obj, "Radius", 12.0f); tunedLight++; }
+                    else if (tn == "LightEffectEntityData")
+                    {
+                        SetProp(obj, "Lifetime", 0.2f);
+                        SetQualityScalable(obj, "MaxActiveInstanceCount", 180);
+                        SetQualityScalable(obj, "Enable", true);
+                        tunedLight++;
+                    }
+                    else if (tn == "PointLightEntityData")
+                    {
+                        SetProp(obj, "Intensity", 6000.0f);
+                        SetProp(obj, "Radius", 14.0f);
+                        tunedLight++;
+                    }
                 }
-                if (swappedFireball != 1 || swappedSparks != 1 || swappedSplinter != 1 || swappedDistort != 1 || swappedSound != 1 || tunedLight < 2)
-                    throw new InvalidOperationException("FX_Bandages_Destruction 无黑烟防空高射改造异常: fb=" + swappedFireball + ", spk=" + swappedSparks + ", spl=" + swappedSplinter + ", dst=" + swappedDistort + ", snd=" + swappedSound + ", lgt=" + tunedLight);
+                if (swappedFlames != 1 || swappedFireball != 1 || swappedSparks != 1 || swappedShock != 1 || swappedSound != 1 || tunedLight < 2)
+                    throw new InvalidOperationException("FX_Bandages_Destruction 真无烟防空高射改造异常: flames=" + swappedFlames + ", fb=" + swappedFireball + ", spk=" + swappedSparks + ", shk=" + swappedShock + ", snd=" + swappedSound + ", lgt=" + tunedLight);
 
                 modified.Add(new ModEntry { AssetName = fxAaName, Asset = fxAsset });
-                Console.WriteLine("  [+] " + fxAaName + ": 连发无黑烟防空高射特效（全发射器Enable=True，0.2s高空纯净火球 + AT巨型飞溅火花 + 防空弹片 + 冲击波纹 + AA_Flak音效，Cull=750m，彻底去除4层黑烟云）");
+                Console.WriteLine("  [+] " + fxAaName + ": 连发无黑烟防空高射真爆炸特效（2m高空爆燃焰浪 + 0.2s反坦火球核心 + 5m巨型火花 + 8m冲击波纹 + AA_Flak音效，全并发180/Cull=750m，零黑烟零暗块）");
             }
 
             // Build FsLocalizationPlugin delta patches for both Traditional Chinese (fs_zh_loc) and English (fs_us_loc)
@@ -1411,8 +1429,8 @@ namespace Bf1ModBuilder
                 "4-Class V-Key Clone Arsenal (Bot-Safe + Zero-Crater Smokeless Anti-Vehicle Auto + Martini v2.5)",
                 "NieRMHY",
                 "Gameplay",
-                "2.7",
-                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). Light HE (SMG 08/18 Factory, Fedorov Trench, M1917 Low Weight) & M1917 AA Flak use Row 53 zero-demo trigger + Row 151 K-Bullet AP explosion (full anti-vehicle on tanks/cars/planes with ZERO wall/cover/terrain destruction) and dedicated smokeless FX (all emitters forced Enable=True). Optical Heavy Demo variants keep 2.5x wall demo with zero terrain cratering and smokeless AT fireball. Martini-Henry Sniper's 0.2s AT fireball Enable=True also fixed.",
+                "2.8",
+                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). Light HE (SMG 08/18 Factory, Fedorov Trench, M1917 Low Weight) & M1917 AA Flak use Row 53 zero-demo trigger + Row 151 K-Bullet AP explosion (full anti-vehicle on tanks/cars/planes with ZERO wall/cover/terrain destruction) and genuine smokeless explosion FX (2m HDR 360-deg tripmine flames + 0.2s AT fireball + 5m AT sparks + glowing shrapnel/8m shockwave, NO muzzleflash sprite, MaxActive=120/180 on all children). Optical Heavy Demo variants keep 2.5x wall demo with zero terrain cratering and smokeless AT fireball (MaxActive=120).",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified,
                 customEntries);
