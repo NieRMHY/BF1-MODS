@@ -130,6 +130,22 @@ function Get-Bf1Procs {
     Get-CimInstance Win32_Process -Filter "Name='bf1_no_drm.exe'" -ErrorAction Stop
 }
 
+function Invoke-EntityGridHotfix([int]$TargetPid, [string]$RoleLabel, [int]$WaitSec = 10) {
+    $fixScript = Join-Path $PSScriptRoot 'bf1_entitygrid_fix.py'
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (!$pythonCmd -or !(Test-Path -LiteralPath $fixScript -PathType Leaf)) { return }
+    try {
+        $out = & $pythonCmd.Source $fixScript --pid $TargetPid --wait-sec $WaitSec 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host ("      [防崩热修] {0} EntityGrid 4096 越界补丁已生效 (PID={1})" -f $RoleLabel, $TargetPid) -ForegroundColor Green
+        } else {
+            Write-Host ("      [提示] {0} EntityGrid 热修复未应用 ({1})" -f $RoleLabel, (($out | Out-String).Trim())) -ForegroundColor Yellow
+        }
+    } catch {
+        Write-Host ("      [提示] {0} EntityGrid 热修复跳过：{1}" -f $RoleLabel, $_.Exception.Message) -ForegroundColor Yellow
+    }
+}
+
 function Start-DedicatedPair([string]$game, [string]$dataPath) {
     $exe = Join-Path $game 'bf1_no_drm.exe'
     $log = Join-Path $game 'dedicated.log'
@@ -202,6 +218,7 @@ function Start-DedicatedPair([string]$game, [string]$dataPath) {
     if ($stable -lt 4) { throw '独立服未就绪或启动提前退出，请检查 dedicated.log 及 log\dedicated-console-*.log。' }
 
     Write-Host "[2/4] 独立服就绪 (PID=$serverId, UDP=$port)" -ForegroundColor Green
+    Invoke-EntityGridHotfix -TargetPid $serverId -RoleLabel '独立服务器' -WaitSec 8
 
     $panelUrl = 'http://127.0.0.1:10721/'
     $randProc = $null
@@ -258,7 +275,10 @@ function Start-DedicatedPair([string]$game, [string]$dataPath) {
     try { Start-Process $panelUrl } catch {}
 
     Write-Host "[4/4] 正在启动游戏客户端并直连本机 127.0.0.1:$port ..." -ForegroundColor Cyan
-    Start-Process -FilePath $exe -WorkingDirectory $game -ArgumentList ("-Client.ServerIp 127.0.0.1:$port " + $argsData)
+    $clientProc = Start-Process -FilePath $exe -WorkingDirectory $game -ArgumentList ("-Client.ServerIp 127.0.0.1:$port " + $argsData) -PassThru
+    if ($clientProc) {
+        Invoke-EntityGridHotfix -TargetPid $clientProc.Id -RoleLabel '游戏客户端' -WaitSec 12
+    }
 
     Write-Host ''
     Write-Host '================ 操作小贴士 ================' -ForegroundColor Yellow
@@ -280,7 +300,10 @@ function Start-MainMenuHost([string]$game, [string]$dataPath) {
     $exe = Join-Path $game 'bf1_no_drm.exe'
     $argsData = '-dataPath "' + $dataPath + '"'
     Write-Host '[启动] 主菜单自由选图模式（UseDedicatedServer=0）...' -ForegroundColor Cyan
-    Start-Process -FilePath $exe -WorkingDirectory $game -ArgumentList $argsData
+    $hostProc = Start-Process -FilePath $exe -WorkingDirectory $game -ArgumentList $argsData -PassThru
+    if ($hostProc) {
+        Invoke-EntityGridHotfix -TargetPid $hostProc.Id -RoleLabel '主菜单房主' -WaitSec 12
+    }
     Write-Host ''
     Write-Host '================ 操作小贴士 ================' -ForegroundColor Yellow
     Write-Host '  • 游戏会正常进入主菜单，可自由选征服/行动/任意地图'

@@ -137,6 +137,10 @@ namespace Bf1ModBuilder
         private static readonly Guid FxAtClass       = new Guid("a48c40b7-5e0a-44d5-97f7-cc95cfab90ec");
         private static readonly Guid FxAtCleanFile   = new Guid("a1ade687-545d-40ec-8325-62d936c94c15"); // fx/weapons/grenades/fx_grenade_at_light (customized smokeless AT fireball!)
         private static readonly Guid FxAtCleanClass  = new Guid("1e4a5679-92f8-46bd-b956-5051706c0051");
+        private static readonly Guid FxAutoLightCleanFile  = new Guid("a427958a-956d-497d-a5c2-5b936b9ec94c"); // fx/destruction/gameplay/fx_ammopouch_destruction (customized smokeless Light HE flash+sparks!)
+        private static readonly Guid FxAutoLightCleanClass = new Guid("cf94bce1-7833-4053-a412-30fce11a34aa");
+        private static readonly Guid FxAaCleanFile         = new Guid("cd527e24-300e-4bc9-a93c-ffd6608b7720"); // fx/destruction/gameplay/fx_bandages_destruction (customized smokeless AA Flak airburst fireball+sparks!)
+        private static readonly Guid FxAaCleanClass        = new Guid("090c3967-47e3-46eb-975a-5bd3ddcd6059");
         private static readonly Guid FxMetalSparkFile  = new Guid("3be56a80-2a4b-4ee9-929d-79e0ef27e3a5"); // fx/destruction/gameplay/fx_runner_flare_destruction (customized restrained AP metal flash + flying sparks!)
         private static readonly Guid FxMetalSparkClass = new Guid("fbd00b48-9331-4fc6-9328-5bff4f917232");
         private static readonly Guid FxDynamiteFile  = new Guid("53860585-2e94-470c-b886-e1793876746f"); // fx/weapons/gadgets/fx_dynamite_01
@@ -153,8 +157,14 @@ namespace Bf1ModBuilder
         private static readonly Guid EmMetalSparksClass = new Guid("937201cb-f1f4-4c53-bb27-aa5167d0cb26");
         private static readonly Guid EmFlashBurstFile   = new Guid("e2eb0c84-8a09-40a8-8cea-01e1ffdb8706"); // fx/weapons/grenades/emitters/em_grenade_frag_smokeexp (MuzzleFlash_3p_16x4, 0.1s pure flash burst, zero smoke!)
         private static readonly Guid EmFlashBurstClass  = new Guid("468f7afa-2c24-4b7a-b8f2-0563478936f1");
+        private static readonly Guid EmAaSplinterFile   = new Guid("553ab004-75fa-4ab6-84a2-8e0b1f226c9c"); // fx/weapons/aa/em_aaexp_splintershards (AA flak shrapnel splinters, zero smoke!)
+        private static readonly Guid EmAaSplinterClass  = new Guid("52dd1f87-532f-4028-a7ed-c4fac46f61c8");
+        private static readonly Guid EmAaDistortFile    = new Guid("2522a186-ea98-11e4-a68d-d98a096edadd"); // fx/weapons/aa/em_aaexp_blurdistortion (AA flak FireCircle shockwave distortion, zero smoke!)
+        private static readonly Guid EmAaDistortClass   = new Guid("1cd56ad7-6905-ec30-8792-1cf50147ce73");
         private static readonly Guid SndExpAtFile       = new Guid("1405127f-5fd6-4e62-96ed-ae8573bb496c"); // sound/core/explosions/explosion_atgrenade (punchy AT Grenade boom!)
         private static readonly Guid SndExpAtClass      = new Guid("53eace7f-2699-48a7-ab6b-c0e1601c972f");
+        private static readonly Guid SndExpAaFlakFile   = new Guid("d3376872-496b-11e4-adcc-a5c98dc7d51f"); // sound/core/explosions/aa_flak/explosion_aa_flak (authentic AA Flak boom!)
+        private static readonly Guid SndExpAaFlakClass  = new Guid("e07a536f-be85-b302-f73e-d0ad6664aba9");
 
         private static PointerRef MakeExternalRef(AssetManager am, string assetName)
         {
@@ -657,7 +667,7 @@ namespace Bf1ModBuilder
 
         private static List<CustomModEntry> BuildExplosiveArsenal(AssetManager am, string frostyDir, uint gameHead, string outPath)
         {
-            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.5 马提尼狙击手补全反坦0.2s纯净火球+双层巨型火花，零烟尘) ===");
+            Console.WriteLine("\n=== 构建 Mod 2: BF1-Explosive-Arsenal-4Class.fbmod (v2.6 连发爆炸全载具穿甲+零地形破坏+全面去黑烟 + 马提尼v2.5定型) ===");
 
             // Build bullet-guid -> asset lookup inside weaponsbundlecommon so each weapon clones its exact vanilla ballistics
             var bulletByGuid = new Dictionary<Guid, EbxAssetEntry>();
@@ -693,11 +703,11 @@ namespace Bf1ModBuilder
                             DisplayNameEn = "SMG 08/18 Factory [V:Light HE]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
                             HasExplosion = true,
-                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
-                            ExplosionMaterialPacked = 1562738688u, // 20mm Mini HE
+                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers, Craters=NONE)
+                            ExplosionMaterialPacked = 1007779840u, // Row 47 Heavy AP (thresh=2: Tank 1.0~1.5x, Car 4.44x, Plane 6.0x, Soldier 1.0x, ZERO terrain craters!)
                             BlastDamage = 45.0f, InnerBlastRadius = 1.2f, BlastRadius = 2.5f, BlastImpulse = 350.0f,
                             MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
-                            FxFileGuid = FxMiniFile, FxClassGuid = FxMiniClass
+                            FxFileGuid = FxAutoLightCleanFile, FxClassGuid = FxAutoLightCleanClass // Smokeless rapid-fire orange flash + sparks + Explosion_Mini!
                         },
                         new VariantClonePresetSpec
                         {
@@ -708,8 +718,8 @@ namespace Bf1ModBuilder
                             DisplayNameEn = "SMG 08/18 Optical [V:Heavy Demo]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
                             HasExplosion = true,
-                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (NeverPenetrate + Tank AP + Wall Demo)
-                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition (Tank 2.5x, Walls 5x, Crater)
+                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (NeverPenetrate + Tank AP + Craters=NONE)
+                            ExplosionMaterialPacked = 2482208768u, // Row 115 20mm Becker (thresh=2: Tank 1.0~1.5x, Car 1.8~2.0x, Plane 2~5x, Walls 2.5x, ZERO terrain craters!)
                             BlastDamage = 85.0f, InnerBlastRadius = 2.0f, BlastRadius = 4.5f, BlastImpulse = 700.0f,
                             MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
                             FxFileGuid = FxAtCleanFile, FxClassGuid = FxAtCleanClass
@@ -732,11 +742,11 @@ namespace Bf1ModBuilder
                             DisplayNameEn = "Fedorov Trench [V:Light HE]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = false,
                             HasExplosion = true,
-                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
-                            ExplosionMaterialPacked = 929529856u,  // Frag Grenade
+                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers, Craters=NONE)
+                            ExplosionMaterialPacked = 1007779840u, // Row 47 Heavy AP (thresh=2: Tank 1.0~1.5x, Car 4.44x, Plane 6.0x, Soldier 1.0x, ZERO terrain craters!)
                             BlastDamage = 65.0f, InnerBlastRadius = 1.8f, BlastRadius = 3.5f, BlastImpulse = 550.0f,
                             MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
-                            FxFileGuid = FxSmallFile, FxClassGuid = FxSmallClass
+                            FxFileGuid = FxAutoLightCleanFile, FxClassGuid = FxAutoLightCleanClass // Smokeless rapid-fire orange flash + sparks + Explosion_Mini!
                         },
                         new VariantClonePresetSpec
                         {
@@ -747,8 +757,8 @@ namespace Bf1ModBuilder
                             DisplayNameEn = "Fedorov Optical [V:Heavy Demo]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = false,
                             HasExplosion = true,
-                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell
-                            ExplosionMaterialPacked = 2351005696u, // Dynamite Demolition
+                            BulletMaterialPacked = 1007779840u,    // Heavy AP Shell (Craters=NONE)
+                            ExplosionMaterialPacked = 2482208768u, // Row 115 20mm Becker (thresh=2: Tank 1.0~1.5x, Walls 2.5x, ZERO terrain craters!)
                             BlastDamage = 95.0f, InnerBlastRadius = 2.2f, BlastRadius = 5.0f, BlastImpulse = 800.0f,
                             MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
                             FxFileGuid = FxAtCleanFile, FxClassGuid = FxAtCleanClass
@@ -770,11 +780,11 @@ namespace Bf1ModBuilder
                             DisplayNameEn = "M1917 Low Weight [V:Light HE]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
                             HasExplosion = true,
-                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers)
-                            ExplosionMaterialPacked = 1562738688u, // 20mm Mini HE
+                            BulletMaterialPacked = 2482208768u,    // 20mm Becker (NeverPenetrate=True on soldiers, Craters=NONE)
+                            ExplosionMaterialPacked = 1007779840u, // Row 47 Heavy AP (thresh=2: Tank 1.0~1.5x, Car 4.44x, Plane 6.0x, Soldier 1.0x, ZERO terrain craters!)
                             BlastDamage = 45.0f, InnerBlastRadius = 1.2f, BlastRadius = 2.5f, BlastImpulse = 350.0f,
                             MaxOcclusionRadius = 0.5f, CameraShockwaveRadius = 0.0f,
-                            FxFileGuid = FxMiniFile, FxClassGuid = FxMiniClass
+                            FxFileGuid = FxAutoLightCleanFile, FxClassGuid = FxAutoLightCleanClass // Smokeless rapid-fire orange flash + sparks + Explosion_Mini!
                         },
                         new VariantClonePresetSpec
                         {
@@ -785,11 +795,11 @@ namespace Bf1ModBuilder
                             DisplayNameEn = "M1917 Telescopic [V:AA Flak]",
                             MagCapacity = 999, NumMagazines = 99, ZeroOverheat = true,
                             HasExplosion = true,
-                            BulletMaterialPacked = 1125220352u,    // AA Rocket Bullet (NeverPenetrate=True on soldiers)
-                            ExplosionMaterialPacked = 958496768u,  // AA Flak (high anti-air multiplier, 0.1x vs soldier)
-                            BlastDamage = 200.0f, InnerBlastRadius = 6.0f, BlastRadius = 10.0f, BlastImpulse = 250.0f,
+                            BulletMaterialPacked = 1125220352u,    // AA Rocket Bullet (NeverPenetrate=True on 54 surfaces, Craters=NONE)
+                            ExplosionMaterialPacked = 1007779840u, // Row 47 Heavy AP (thresh=2: Plane 6.0x=300dmg, Car 4.44x=222, Tank 1.0~1.5x=50~75, Soldier 1.0x=50, ZERO terrain craters!)
+                            BlastDamage = 50.0f, InnerBlastRadius = 6.0f, BlastRadius = 10.0f, BlastImpulse = 250.0f,
                             MaxOcclusionRadius = 1.0f, CameraShockwaveRadius = 0.0f,
-                            FxFileGuid = FxAaFlakFile, FxClassGuid = FxAaFlakClass,
+                            FxFileGuid = FxAaCleanFile, FxClassGuid = FxAaCleanClass, // Smokeless sky AA airburst fireball + sparks + shrapnel + shockwave + AA Flak sound (750m visibility, ZERO black smoke!)
                             HasVehicleDetonation = true,
                             VehicleDetonationRadius = 3.5f,
                             VehicleDetonationActivationDelay = 0.025f, // ~20.5m safety at 820m/s
@@ -1229,6 +1239,128 @@ namespace Bf1ModBuilder
                 Console.WriteLine("  [+] " + fxSparkName + ": 反坦克手雷纯净火球+双层巨型飞溅火花特效（0.2s反坦火球 + AT巨型火花1+2 + 50颗金属火花 + 8000强点光 + 反坦音效，零烟尘）");
             }
 
+            // Customize fx/destruction/gameplay/fx_ammopouch_destruction into Smokeless Rapid-Fire Light HE Flash+Sparks
+            // (Used by SMG 08/18 Factory, Fedorov Trench, M1917 Low Weight; leaves vanilla grenades & mortars untouched; ZERO black smoke!)
+            {
+                string fxLightName = "fx/destruction/gameplay/fx_ammopouch_destruction";
+                EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxLightName));
+                object eed = fxAsset.Objects.First(o => o.GetType().Name == "EffectEntityData");
+                SetQualityScalable(eed, "CullDistance", 300.0f);
+                SetQualityScalable(eed, "MaxActiveInstanceCount", 80);
+
+                IList comps = (IList)GetProp(eed, "Components");
+                int removedEmitters = 0;
+                int swappedFlash = 0;
+                int swappedSparks = 0;
+                for (int ci = comps.Count - 1; ci >= 0; ci--)
+                {
+                    PointerRef pr = (PointerRef)comps[ci];
+                    if (pr.Type != PointerRefType.Internal || pr.Internal == null) continue;
+                    if (pr.Internal.GetType().Name != "EmitterEntityData") continue;
+                    PointerRef emPr = (PointerRef)GetProp(pr.Internal, "Emitter");
+                    if (emPr.Type != PointerRefType.External) continue;
+                    EbxAssetEntry emEntry = am.GetEbxEntry(emPr.External.FileGuid);
+                    if (emEntry == null) continue;
+                    string emName = emEntry.Name.ToLowerInvariant();
+                    if (emName.Contains("smokethick") || emName.Contains("metaldebris"))
+                    {
+                        comps.RemoveAt(ci);
+                        removedEmitters++;
+                    }
+                    else if (emName.Contains("destruction_explosion"))
+                    {
+                        SetProp(pr.Internal, "Emitter", new PointerRef(new EbxImportReference
+                        {
+                            FileGuid = EmFlashBurstFile,
+                            ClassGuid = EmFlashBurstClass
+                        }));
+                        swappedFlash++;
+                    }
+                    else if (emName.Contains("destruction_ws_sparks"))
+                    {
+                        SetProp(pr.Internal, "Emitter", new PointerRef(new EbxImportReference
+                        {
+                            FileGuid = EmMetalSparksFile,
+                            ClassGuid = EmMetalSparksClass
+                        }));
+                        swappedSparks++;
+                    }
+                }
+                int tunedLight = 0;
+                foreach (object obj in fxAsset.Objects)
+                {
+                    string tn = obj.GetType().Name;
+                    if (tn == "LightEffectEntityData") { SetProp(obj, "Lifetime", 0.15f); tunedLight++; }
+                    else if (tn == "PointLightEntityData") { SetProp(obj, "Intensity", 2500.0f); SetProp(obj, "Radius", 6.0f); tunedLight++; }
+                }
+                if (removedEmitters != 2 || swappedFlash != 1 || swappedSparks != 1 || tunedLight < 2)
+                    throw new InvalidOperationException("FX_AmmoPouch_Destruction 无黑烟轻爆改造异常: removed=" + removedEmitters + ", flash=" + swappedFlash + ", sparks=" + swappedSparks + ", light=" + tunedLight);
+
+                modified.Add(new ModEntry { AssetName = fxLightName, Asset = fxAsset });
+                Console.WriteLine("  [+] " + fxLightName + ": 连发无黑烟轻爆特效（0.1s纯净橘红闪光 + 金属火花 + 暖橙点光 + Explosion_Mini，剔除全部黑烟/碎屑，Cull=300m）");
+            }
+
+            // Customize fx/destruction/gameplay/fx_bandages_destruction into Smokeless High-Visibility AA Flak Airburst
+            // (Used by M1917 Telescopic AA Flak; replaces vanilla FX_Exp_L_AA's 4 huge black flak smoke clouds while keeping 750m sky visibility & AA Flak boom!)
+            {
+                string fxAaName = "fx/destruction/gameplay/fx_bandages_destruction";
+                EbxAsset fxAsset = am.GetEbx(am.GetEbxEntry(fxAaName));
+                object eed = fxAsset.Objects.First(o => o.GetType().Name == "EffectEntityData");
+                SetQualityScalable(eed, "CullDistance", 750.0f);
+                SetQualityScalable(eed, "MaxActiveInstanceCount", 150);
+
+                int swappedFireball = 0;
+                int swappedSparks = 0;
+                int swappedSplinter = 0;
+                int swappedDistort = 0;
+                int swappedSound = 0;
+                int tunedLight = 0;
+                foreach (object obj in fxAsset.Objects)
+                {
+                    string tn = obj.GetType().Name;
+                    if (tn == "EmitterEntityData")
+                    {
+                        PointerRef emPr = (PointerRef)GetProp(obj, "Emitter");
+                        if (emPr.Type != PointerRefType.External) continue;
+                        EbxAssetEntry emEntry = am.GetEbxEntry(emPr.External.FileGuid);
+                        if (emEntry == null) continue;
+                        string emName = emEntry.Name.ToLowerInvariant();
+                        if (emName.Contains("smokethick"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAtFireballFile, ClassGuid = EmAtFireballClass }));
+                            swappedFireball++;
+                        }
+                        else if (emName.Contains("canvas"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAtSparks1File, ClassGuid = EmAtSparks1Class }));
+                            swappedSparks++;
+                        }
+                        else if (emName.Contains("splinter"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAaSplinterFile, ClassGuid = EmAaSplinterClass }));
+                            swappedSplinter++;
+                        }
+                        else if (emName.Contains("destruction_explosion"))
+                        {
+                            SetProp(obj, "Emitter", new PointerRef(new EbxImportReference { FileGuid = EmAaDistortFile, ClassGuid = EmAaDistortClass }));
+                            swappedDistort++;
+                        }
+                    }
+                    else if (tn == "SoundEffectEntityData")
+                    {
+                        SetProp(obj, "Sound", new PointerRef(new EbxImportReference { FileGuid = SndExpAaFlakFile, ClassGuid = SndExpAaFlakClass }));
+                        swappedSound++;
+                    }
+                    else if (tn == "LightEffectEntityData") { SetProp(obj, "Lifetime", 0.2f); tunedLight++; }
+                    else if (tn == "PointLightEntityData") { SetProp(obj, "Intensity", 5000.0f); SetProp(obj, "Radius", 12.0f); tunedLight++; }
+                }
+                if (swappedFireball != 1 || swappedSparks != 1 || swappedSplinter != 1 || swappedDistort != 1 || swappedSound != 1 || tunedLight < 2)
+                    throw new InvalidOperationException("FX_Bandages_Destruction 无黑烟防空高射改造异常: fb=" + swappedFireball + ", spk=" + swappedSparks + ", spl=" + swappedSplinter + ", dst=" + swappedDistort + ", snd=" + swappedSound + ", lgt=" + tunedLight);
+
+                modified.Add(new ModEntry { AssetName = fxAaName, Asset = fxAsset });
+                Console.WriteLine("  [+] " + fxAaName + ": 连发无黑烟防空高射特效（0.2s高空纯净火球 + AT巨型飞溅火花 + 防空弹片 + 冲击波纹 + AA_Flak音效，Cull=750m，彻底去除4层黑烟云）");
+            }
+
             // Build FsLocalizationPlugin delta patches for both Traditional Chinese (fs_zh_loc) and English (fs_us_loc)
             Assembly fsLocAsm = Assembly.LoadFrom(Path.Combine(frostyDir, "Plugins", "FsLocalizationPlugin.dll"));
             var customEntries = new List<CustomModEntry>
@@ -1241,11 +1373,11 @@ namespace Bf1ModBuilder
             WriteFbmod(
                 outPath,
                 gameHead,
-                "4-Class V-Key Clone Arsenal (Bot-Safe + Martini 234mm Inf & AT-Fireball/Sparks AP Sniper)",
+                "4-Class V-Key Clone Arsenal (Bot-Safe + Zero-Crater Smokeless Anti-Vehicle Auto + Martini v2.5)",
                 "NieRMHY",
                 "Gameplay",
-                "2.5",
-                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). Martini-Henry Infantry runs 234mm Siege stats (320 direct + 220 blast, 5m/11m XL crater) with smokeless AT Grenade Fireball FX; Martini-Henry Sniper runs zero-destruction/zero-crater K-Bullet AP AOE (200 blast, 2.5m/5.5m, proven 54-surface trigger bullet) with smokeless AT Grenade 0.2s fireball + double huge flying sparks + metal sparks + AT boom.",
+                "2.6",
+                "Press V in-game (native CloneWeapon Slot 4) to toggle between 100% Vanilla (Slot 0, Bot-safe) and Super Mod Mode (Slot 4). All 6 automatic explosive variants (SMG 08/18, Fedorov, M1917) damage all vehicles (tanks, armored cars, planes) with ZERO terrain cratering and ZERO black smoke (dedicated smokeless Light HE flash+sparks, smokeless AT fireball, and smokeless 750m AA airburst). Martini-Henry Infantry runs 234mm Siege with smokeless AT fireball; Martini-Henry Sniper runs zero-demo/zero-crater K-Bullet AP AOE with smokeless AT fireball + double huge flying sparks.",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified,
                 customEntries);
@@ -1541,6 +1673,15 @@ namespace Bf1ModBuilder
                 "Unlimited ammo, zero overheat, instant reload & ability cooldown on all MP vehicles/behemoths/stationaries; 3x simultaneous deployable vehicle slots with 3s respawn; Conquest Behemoths deploy early (~2% tickets & 20-point gap).",
                 "https://github.com/NieRMHY/BF1-MODS",
                 modified);
+        }
+
+        private static void SetQualityScalable(object parent, string propName, object val)
+        {
+            object q = GetProp(parent, propName);
+            if (q == null) return;
+            foreach (string tier in new[] { "Low", "Medium", "High", "Ultra" })
+                SetProp(q, tier, val);
+            SetProp(parent, propName, q);
         }
 
         private static void SetVec3Prop(object parent, string propName, float x, float y, float z)
